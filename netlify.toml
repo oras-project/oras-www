@@ -17,3 +17,8 @@
   from = "/docs/community/*"
   to = "/community/:splat"
   status = 301
+
+[[redirects]]
+  from = "/docs/1.1/*"
+  to = "/docs/:splat"
+  status = 301
