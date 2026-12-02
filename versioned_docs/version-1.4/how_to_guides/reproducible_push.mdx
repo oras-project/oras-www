@@ -92,9 +92,9 @@ Expected Output:
 ### File modification times in directories
 
 When you push a directory, ORAS packs it into a tar archive and pushes the archive as one layer.
-Each file header in the archive stores the file's modification time (mtime).
-The mtime changes when files are checked out with `git clone`, copied to another machine, or touched, even if their content does not.
-A different mtime produces a different layer digest, and so a different manifest digest.
+Each file header in the archive stores the file's modification time.
+The modification time changes when files are checked out with `git clone`, copied to another machine, or touched, even if their content does not.
+A different modification time produces a different layer digest, and so a different manifest digest.
 
 ## Push a file reproducibly
 
@@ -156,8 +156,8 @@ Expected Output:
 
 ## Push a directory reproducibly
 
-For directories, `SOURCE_DATE_EPOCH` also sets the mtime of every file in the tar archive.
-Push a directory, change the mtimes of its files with `touch`, and push it again:
+For directories, `SOURCE_DATE_EPOCH` also sets the modification time of every file in the tar archive.
+Push a directory, change the modification times of its files with `touch`, and push it again:
 
 ```bash
 mkdir assets
@@ -182,9 +182,9 @@ ArtifactType: application/vnd.unknown.artifact.v1
 Digest: sha256:154477c3e044de84a1cf097bc180ab8079ed5837beeb6b86f11a61af41d159a0
 ```
 
-`SOURCE_DATE_EPOCH` sets an upper limit for file mtimes, rather than replacing every mtime.
+`SOURCE_DATE_EPOCH` sets an upper limit for file modification times, rather than replacing them.
 Files modified after `SOURCE_DATE_EPOCH` get the `SOURCE_DATE_EPOCH` time.
-Files modified before it keep their own mtime.
+Files modified before it keep their own modification time.
 See [Choose a value for SOURCE_DATE_EPOCH](#choose-a-value-for-source_date_epoch) for why this matters.
 
 ## Attach reproducibly
@@ -231,18 +231,18 @@ localhost:5000/hello@sha256:c72eca4c2179e627f75bed160353720bab2c7ecbd38404267e5c
 
 ## Choose a value for SOURCE_DATE_EPOCH
 
-Because `SOURCE_DATE_EPOCH` is an upper limit for file mtimes, every file in a pushed directory must be newer than `SOURCE_DATE_EPOCH` for the result to be reproducible.
+Because `SOURCE_DATE_EPOCH` is an upper limit for file modification times, every file in a pushed directory must be newer than `SOURCE_DATE_EPOCH` for the result to be reproducible.
 
 | Value | Command | When to use it |
 | --- | --- | --- |
 | Time of the last Git commit | `export SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)` | Recommended for CI and Git checkouts. Files in a checkout are always newer than the last commit, and the creation time shows when the content last changed. |
 | Zero | `export SOURCE_DATE_EPOCH=0` | The simplest option that always works. The creation time is `1970-01-01T00:00:00Z`. |
-| A fixed timestamp | `export SOURCE_DATE_EPOCH=1700000000` | When you want a specific creation time. Files older than this time keep their own mtimes. |
+| A fixed timestamp | `export SOURCE_DATE_EPOCH=1700000000` | When you want a specific creation time. Files older than this time keep their own modification times. |
 
 :::warning
 
 Don't set `SOURCE_DATE_EPOCH` to the current time, such as `$(date +%s)`, when you push directories.
-The files are older than the current time, so they keep their own mtimes, and the digest changes whenever the mtimes change.
+The files are older than the current time, so they keep their own modification times, and the digest changes whenever the modification times change.
 
 :::
 
@@ -256,7 +256,7 @@ Error: invalid SOURCE_DATE_EPOCH "yesterday": strconv.ParseInt: parsing "yesterd
 ## Set the creation time yourself
 
 If you set the `org.opencontainers.image.created` annotation with `--annotation` or `--annotation-file`, ORAS uses your value instead of `SOURCE_DATE_EPOCH`.
-`SOURCE_DATE_EPOCH` still sets the file mtimes in directories.
+`SOURCE_DATE_EPOCH` still sets the file modification times in directories.
 To push a directory reproducibly with a creation time of your choice, set both:
 
 ```bash
@@ -296,4 +296,4 @@ For a single file, you can get the same digest by setting the creation time anno
 oras push --annotation "org.opencontainers.image.created=2023-11-14T22:13:20Z" localhost:5000/hello:v9 artifact.txt
 ```
 
-This doesn't make directory pushes reproducible, because the file mtimes in the tar archive still change.
+This doesn't make directory pushes reproducible, because the file modification times in the tar archive still change.
