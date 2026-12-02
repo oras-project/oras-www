@@ -156,7 +156,7 @@ Expected Output:
 
 ## Push a directory reproducibly
 
-For directories, `SOURCE_DATE_EPOCH` also sets the modification time of every file in the tar archive.
+For directories, `SOURCE_DATE_EPOCH` also caps the modification time of every file in the tar archive.
 Push a directory, change the modification times of its files with `touch`, and push it again:
 
 ```bash
@@ -235,14 +235,25 @@ Because `SOURCE_DATE_EPOCH` is an upper limit for file modification times, every
 
 | Value | Command | When to use it |
 | --- | --- | --- |
-| Time of the last Git commit | `export SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)` | Recommended for CI and Git checkouts. Files in a checkout are always newer than the last commit, and the creation time shows when the content last changed. |
+| Time of the last Git commit | `export SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)` | Recommended for CI and other fresh clones. Files in a fresh clone are newer than the last commit, and the creation time shows when the content last changed. In an existing working copy, files that a pull didn't change can be older than the last commit, so use a fresh clone or `0`. |
 | Zero | `export SOURCE_DATE_EPOCH=0` | The simplest option that always works. The creation time is `1970-01-01T00:00:00Z`. |
-| A fixed timestamp | `export SOURCE_DATE_EPOCH=1700000000` | When you want a specific creation time. Files older than this time keep their own modification times. |
+| A fixed timestamp | `export SOURCE_DATE_EPOCH=1700000000` | When you want a specific creation time. Directory pushes are reproducible only if every file is newer than this time, because older files keep their own modification times. |
 
 :::warning
 
-Don't set `SOURCE_DATE_EPOCH` to the current time, such as `$(date +%s)`, when you push directories.
-The files are older than the current time, so they keep their own modification times, and the digest changes whenever the modification times change.
+Don't set `SOURCE_DATE_EPOCH` to the current time, such as `$(date +%s)`.
+The creation time annotation then changes on every push, so the digest changes too.
+For directories, the files are also older than the current time, so they keep their own modification times.
+
+If you record the current time once and reuse the same value, pushes of unchanged content produce the same digest.
+However, if a file is modified between pushes, its modification time changes and so does the digest.
+For directories, prefer the time of the last Git commit or `0`.
+
+:::
+
+:::tip
+
+To give each file in a Git checkout the time of the last commit that changed it, you can use a tool such as [`git restore-mtime`](https://github.com/MestreLion/git-tools).
 
 :::
 
