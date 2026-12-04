@@ -231,13 +231,15 @@ localhost:5000/hello@sha256:c72eca4c2179e627f75bed160353720bab2c7ecbd38404267e5c
 
 ## Choose a value for SOURCE_DATE_EPOCH
 
-Because `SOURCE_DATE_EPOCH` is an upper limit for file modification times, every file in a pushed directory must be newer than `SOURCE_DATE_EPOCH` for the result to be reproducible.
+Because `SOURCE_DATE_EPOCH` is an upper limit for file modification times, files in a pushed directory that are older than `SOURCE_DATE_EPOCH` keep their own modification times.
+The digest then stays the same only while those times don't change.
+If every file is newer than `SOURCE_DATE_EPOCH`, all of them get the same time, and changes to file modification times can't affect the digest.
 
 | Value | Command | When to use it |
 | --- | --- | --- |
-| Time of the last Git commit | `export SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)` | Recommended for CI and other fresh clones. Files in a fresh clone are newer than the last commit, and the creation time shows when the content last changed. In an existing working copy, files that a pull didn't change can be older than the last commit, so use a fresh clone or `0`. |
+| Time of the last Git commit | `export SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)` | Recommended for CI and other fresh clones. Files in a fresh clone are newer than the last commit, and the creation time shows when the content last changed. In an existing working copy, files that a pull didn't change can be older than the last commit and keep their own times, so the digest also depends on those times staying the same. For the most robust result, use a fresh clone or `0`. |
 | Zero | `export SOURCE_DATE_EPOCH=0` | The simplest option that always works. The creation time is `1970-01-01T00:00:00Z`. |
-| A fixed timestamp | `export SOURCE_DATE_EPOCH=1700000000` | When you want a specific creation time. Directory pushes are reproducible only if every file is newer than this time, because older files keep their own modification times. |
+| A fixed timestamp | `export SOURCE_DATE_EPOCH=1700000000` | When you want a specific creation time. Files older than this time keep their own modification times, so for directories the digest also depends on those times staying the same. If every file is newer than this time, file times can't affect the digest. |
 
 :::warning
 
