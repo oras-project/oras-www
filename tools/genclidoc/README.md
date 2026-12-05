@@ -24,7 +24,7 @@ go test ./...
 
 ## Verify in Docusaurus
 
-See [spotcheck/README.md](spotcheck/README.md) and PNGs in [spotcheck/](spotcheck/) for the #722 render check. Briefly: temporarily copy generated `.mdx` into `versioned_docs/version-1.4/commands/`, run `npx docusaurus build`, then restore those files from git.
+Temporarily copy generated `.mdx` into `versioned_docs/version-1.4/commands/`, run `npx docusaurus build`, then restore those files from git. Do not commit generated pages until #723. Parent grouping links (`./oras_blob`, `./oras_manifest`, and similar) warn under `onBrokenLinks: warn` because those commands have no page.
 
 Compare basenames with the committed set:
 
