@@ -74,6 +74,16 @@ func TestEscapeMDX(t *testing.T) {
 			in:   "see `a <b> {c}` here",
 			want: "see `a \\<b\\> \\{c\\}` here",
 		},
+		{
+			name: "tab-indented run becomes a fence",
+			in:   "load it:\n\n\tsource <(oras completion bash)\n\tcompinit\n\nafter > c",
+			want: "load it:\n\n```\nsource <(oras completion bash)\ncompinit\n```\n\nafter \\> c",
+		},
+		{
+			name: "tab-indented run at end of input is closed",
+			in:   "x\n\tcmd > out",
+			want: "x\n```\ncmd > out\n```",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -139,25 +139,38 @@ func rewriteLink(name string) string {
 
 // escapeMDX escapes MDX-hostile characters outside fenced code blocks.
 // Fence state is tracked per line. Inline code on a prose line is escaped too;
-// the scanner does not treat backticks as a scope.
+// the scanner does not treat backticks as a scope. Tab-indented lines outside
+// fences (as in Cobra completion help) are wrapped in a fence with the tab
+// stripped so MDX renders them as code and shell metacharacters stay unescaped.
 func escapeMDX(s string) string {
 	lines := strings.Split(s, "\n")
-	var b strings.Builder
-	inFence := false
-	for i, line := range lines {
-		if isFence(line) {
-			inFence = !inFence
-			b.WriteString(line)
-		} else if inFence {
-			b.WriteString(line)
-		} else {
-			b.WriteString(mdxEscaper.Replace(line))
+	var out []string
+	inFence, inIndent := false, false
+	for _, line := range lines {
+		if inIndent && !strings.HasPrefix(line, "\t") {
+			out = append(out, "```")
+			inIndent = false
 		}
-		if i < len(lines)-1 {
-			b.WriteByte('\n')
+		switch {
+		case isFence(line):
+			inFence = !inFence
+			out = append(out, line)
+		case inFence:
+			out = append(out, line)
+		case strings.HasPrefix(line, "\t"):
+			if !inIndent {
+				out = append(out, "```")
+				inIndent = true
+			}
+			out = append(out, strings.TrimPrefix(line, "\t"))
+		default:
+			out = append(out, mdxEscaper.Replace(line))
 		}
 	}
-	return b.String()
+	if inIndent {
+		out = append(out, "```")
+	}
+	return strings.Join(out, "\n")
 }
 
 func isFence(line string) bool {
