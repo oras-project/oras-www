@@ -35,3 +35,22 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
+
+  genclidoc:
+    name: Test genclidoc
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/genclidoc
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/genclidoc/go.mod
+          cache-dependency-path: tools/genclidoc/go.sum
+
+      - name: Run tests
+        run: go test ./...
