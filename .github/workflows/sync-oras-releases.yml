@@ -35,8 +35,9 @@ jobs:
   # Keeps the site at the newest three minor versions. It reads versions.json
   # on main, so the retire PR comes after the PR that adds a new minor merges.
   retire-versions:
-    if: github.ref == 'refs/heads/main'
+    if: github.repository_owner == 'oras-project' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: read
     steps:
@@ -52,6 +53,26 @@ jobs:
           echo "versions=${versions}" >> "$GITHUB_OUTPUT"
           git status --short
           git diff -- versions.json versions-map netlify.toml
+
+      - name: Setup Node.js
+        if: steps.retire.outputs.versions != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+
+      - name: Check for broken links
+        if: steps.retire.outputs.versions != ''
+        run: |
+          set -o pipefail
+          npm ci
+          # Not `npm run build`, which also regenerates the command pages of every version.
+          NODE_OPTIONS="--localstorage-file=${RUNNER_TEMP}/docusaurus-localstorage" \
+            npx docusaurus build 2>&1 | tee "${RUNNER_TEMP}/build.log"
+          if grep -E "Docusaurus found broken (links|anchors)|couldn't be resolved" "${RUNNER_TEMP}/build.log"; then
+            echo "::error::The site has broken links once these versions are retired."
+            exit 1
+          fi
 
       - name: Mint release App token
         id: app
@@ -93,7 +114,7 @@ jobs:
             - Deleted `versioned_docs/version-X.Y/` and `versioned_sidebars/version-X.Y-sidebars.json`.
             - Added a `/docs/X.Y/*` → `/docs/:splat` 301 redirect to `netlify.toml`.
 
-            Before merging, check on the deploy preview that `/docs/X.Y/installation` redirects to the current installation page for ${{ steps.retire.outputs.versions }}, and that the build log has no broken-link warnings.
+            Before merging, check on the deploy preview that `/docs/X.Y/installation` redirects to the current installation page for ${{ steps.retire.outputs.versions }}, that every page of the retired versions exists in the current docs, and that the build log has no broken-link warnings.
 
             To keep a version longer, raise `SUPPORTED_VERSIONS` in `tools/retire-versions.js`. If this PR is closed without merging, the next daily run opens it again.
 
