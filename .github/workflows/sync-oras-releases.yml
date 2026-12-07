@@ -37,9 +37,10 @@ jobs:
   retire-versions:
     if: github.repository_owner == 'oras-project' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: release
     permissions:
       contents: read
+    outputs:
+      versions: ${{ steps.retire.outputs.versions }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,7 +60,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
-          cache: npm
 
       - name: Check for broken links
         if: steps.retire.outputs.versions != ''
@@ -74,9 +74,25 @@ jobs:
             exit 1
           fi
 
+  # A separate job, so the npm packages the build installs never run next to
+  # the App key. It retires the same versions from the same commit.
+  open-pr:
+    needs: retire-versions
+    if: needs.retire-versions.outputs.versions != '' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    runs-on: ubuntu-latest
+    environment: release
+    permissions: {}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Retire old versions
+        run: node tools/retire-versions.js
+
       - name: Mint release App token
         id: app
-        if: steps.retire.outputs.versions != '' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
@@ -86,7 +102,6 @@ jobs:
           permission-pull-requests: write
 
       - name: Open the PR
-        if: steps.app.outcome == 'success'
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           # A PR opened with the App token starts CI, unlike one opened with GITHUB_TOKEN.
@@ -101,20 +116,20 @@ jobs:
             netlify.toml
             versioned_docs
             versioned_sidebars
-          commit-message: 'docs: retire the ORAS CLI ${{ steps.retire.outputs.versions }} docs'
+          commit-message: 'docs: retire the ORAS CLI ${{ needs.retire-versions.outputs.versions }} docs'
           author: oras-project-release-bot[bot] <362079208+oras-project-release-bot[bot]@users.noreply.github.com>
           committer: oras-project-release-bot[bot] <362079208+oras-project-release-bot[bot]@users.noreply.github.com>
           sign-commits: true
           signoff: true
-          title: 'docs: retire the ORAS CLI ${{ steps.retire.outputs.versions }} docs'
+          title: 'docs: retire the ORAS CLI ${{ needs.retire-versions.outputs.versions }} docs'
           body: |
-            Removes the docs for ORAS CLI ${{ steps.retire.outputs.versions }}, so the site keeps the newest three minor versions.
+            Removes the docs for ORAS CLI ${{ needs.retire-versions.outputs.versions }}, so the site keeps the newest three minor versions.
 
             - Removed from `versions.json` and `versions-map`.
             - Deleted `versioned_docs/version-X.Y/` and `versioned_sidebars/version-X.Y-sidebars.json`.
             - Added a `/docs/X.Y/*` → `/docs/:splat` 301 redirect to `netlify.toml`.
 
-            Before merging, check on the deploy preview that `/docs/X.Y/installation` redirects to the current installation page for ${{ steps.retire.outputs.versions }}, that every page of the retired versions exists in the current docs, and that the build log has no broken-link warnings.
+            Before merging, check on the deploy preview that `/docs/X.Y/installation` redirects to the current installation page for ${{ needs.retire-versions.outputs.versions }}, that every page of the retired versions exists in the current docs, and that the build log has no broken-link warnings.
 
             To keep a version longer, raise `SUPPORTED_VERSIONS` in `tools/retire-versions.js`. If this PR is closed without merging, the next daily run opens it again.
 
