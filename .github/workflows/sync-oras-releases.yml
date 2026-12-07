@@ -1,0 +1,100 @@
+# Copyright The ORAS Authors.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Opens PRs that keep the docs versions in step with ORAS CLI releases.
+# Every PR still needs a human review. Nothing merges automatically.
+name: sync-oras-releases
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only print the changes
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: sync-oras-releases
+  cancel-in-progress: false
+
+jobs:
+  # Keeps the site at the newest three minor versions. It reads versions.json
+  # on main, so the retire PR comes after the PR that adds a new minor merges.
+  retire-versions:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Retire old versions
+        id: retire
+        run: |
+          versions=$(node tools/retire-versions.js)
+          echo "versions=${versions}" >> "$GITHUB_OUTPUT"
+          git status --short
+          git diff -- versions.json versions-map netlify.toml
+
+      - name: Mint release App token
+        id: app
+        if: steps.retire.outputs.versions != '' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+          repositories: oras-www
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open the PR
+        if: steps.app.outcome == 'success'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          # A PR opened with the App token starts CI, unlike one opened with GITHUB_TOKEN.
+          token: ${{ steps.app.outputs.token }}
+          base: main
+          # One branch for every retirement, so a newer one updates the open PR
+          # instead of opening a second PR that deletes the same files.
+          branch: automation/retire-docs
+          add-paths: |
+            versions.json
+            versions-map
+            netlify.toml
+            versioned_docs
+            versioned_sidebars
+          commit-message: 'docs: retire the ORAS CLI ${{ steps.retire.outputs.versions }} docs'
+          author: oras-project-release-bot[bot] <362079208+oras-project-release-bot[bot]@users.noreply.github.com>
+          committer: oras-project-release-bot[bot] <362079208+oras-project-release-bot[bot]@users.noreply.github.com>
+          sign-commits: true
+          signoff: true
+          title: 'docs: retire the ORAS CLI ${{ steps.retire.outputs.versions }} docs'
+          body: |
+            Removes the docs for ORAS CLI ${{ steps.retire.outputs.versions }}, so the site keeps the newest three minor versions.
+
+            - Removed from `versions.json` and `versions-map`.
+            - Deleted `versioned_docs/version-X.Y/` and `versioned_sidebars/version-X.Y-sidebars.json`.
+            - Added a `/docs/X.Y/*` → `/docs/:splat` 301 redirect to `netlify.toml`.
+
+            Before merging, check on the deploy preview that `/docs/X.Y/installation` redirects to the current installation page for ${{ steps.retire.outputs.versions }}, and that the build log has no broken-link warnings.
+
+            To keep a version longer, raise `SUPPORTED_VERSIONS` in `tools/retire-versions.js`. If this PR is closed without merging, the next daily run opens it again.
+
+            Opened by `.github/workflows/sync-oras-releases.yml`.
