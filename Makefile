@@ -18,6 +18,10 @@ all: install test build
 build: install
 	npm run build
 
+.PHONY: refresh-commands
+refresh-commands: install
+	npm run refresh-commands
+
 .PHONY: install
 install:
 	npm install

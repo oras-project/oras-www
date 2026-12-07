@@ -71,9 +71,10 @@ npm run serve
 
 ## Generated Command Pages
 
-Do not manually modify files in `versioned_docs` directory because they are generated from the command help text.
+Do not manually modify files in `versioned_docs/version-*/commands/` because they are generated from the command help text.
 If there are changes needed in the command documentation, make fixes to the command help text.
-When you run the build, `npm run refresh-commands` is run to update the files.
+The build does not regenerate these files.
+When `versions.json` or `versions-map` changes, run `make refresh-commands` (or `npm run refresh-commands`) and commit the regenerated files under `versioned_docs/version-*/commands/`.
 If any of the files are out of date, they will show up as modified.
 See the comments in `tools/refresh-commands.sh` for more details.
 
