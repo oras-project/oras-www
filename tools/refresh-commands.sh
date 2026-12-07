@@ -35,7 +35,8 @@
 #       • versions-map:     add "1.4-preview 1.4.0-beta.1"
 #   - Create the `versioned_docs/version-1.4-preview` directory
 #   - Create a `versioned_sidebars/version-1.4-preview-sidebars.json` file.
-#   - Run `make build` to generate the documentation.
+#   - Run `make refresh-commands` (or `npm run refresh-commands`) and commit the
+#     result.
 #   - Pages of a `-preview` version get the "unreleased" banner from
 #     `docusaurus.config.js`; no other change is needed for it.
 #
@@ -46,6 +47,8 @@
 #       • versioned_docs/version-1.4-preview -> versioned_docs/version-1.4
 #       • versioned_sidebars/version-1.4-preview-sidebars.json
 #         -> versioned_sidebars/version-1.4-sidebars.json
+#   - Run `make refresh-commands` (or `npm run refresh-commands`) and commit the
+#     result.
 #
 # Requirements:
 #   - tools/install.sh       Installs a specific oras version into a target dir.
@@ -57,8 +60,11 @@
 #   - A secure temp directory is created via `mktemp -d` and cleaned on exit.
 #   - PATH is temporarily extended to prefer the freshly installed oras binary.
 #   - The script stops at the first version it cannot resolve, install or run,
-#     before changing any of that version's docs, so the build fails instead of
-#     publishing pages generated from a missing or wrong binary.
+#     before changing any of that version's docs, so it fails instead of
+#     writing pages generated from a missing or wrong binary.
+#   - The script does not run as part of `npm run build` or `npm run start`;
+#     the generated pages are committed, so the site builds without network
+#     access to GitHub releases.
 
 set -euo pipefail
 
