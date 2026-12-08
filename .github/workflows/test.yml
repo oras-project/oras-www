@@ -54,3 +54,26 @@ jobs:
 
       - name: Run tests
         run: go test ./...
+
+      # npm run only reads package.json. refresh.sh is bash and uses Go,
+      # so the job does not install node_modules.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+
+      - name: Check generated CLI reference is up to date
+        working-directory: .
+        run: |
+          npm run refresh-commands
+          if [ -n "$(git status --porcelain -- versioned_docs)" ]; then
+            git status --short -- versioned_docs
+            git diff -- versioned_docs
+            # git diff skips untracked files, so a new subcommand page would
+            # otherwise fail with an empty diff.
+            git ls-files --others --exclude-standard -- versioned_docs | while IFS= read -r file; do
+              git diff --no-index -- /dev/null "$file" || true
+            done
+            echo "::error::CLI reference is out of date. Run 'npm run refresh-commands' and commit the result."
+            exit 1
+          fi
