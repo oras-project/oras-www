@@ -173,9 +173,9 @@ jobs:
           echo "releases=${releases}" >> "$GITHUB_OUTPUT"
           echo "New patch releases: ${releases}"
 
-  # Updates the docs for each new patch release. Regenerating the command
-  # reference builds oras, so this job has no secrets; it hands the changes to
-  # open-patch-prs as a patch.
+  # Regenerates the command reference for each new patch release. That builds
+  # oras, and the link check runs npm packages, so this job has no secrets. It
+  # hands only the regenerated command pages to open-patch-prs, as a patch.
   patch-docs:
     needs: plan-patches
     if: needs.plan-patches.outputs.releases != '[]'
@@ -204,13 +204,75 @@ jobs:
           # A release may need a newer Go than setup-go installed.
           GOTOOLCHAIN: auto
         run: |
-          previous=$(node tools/bump-patch.js "$RELEASE")
+          node tools/bump-patch.js "$RELEASE"
           minor="${RELEASE%.*}"
           ./tools/genclidoc/refresh.sh "$minor"
           git add -A
-          git diff --cached --binary > "${RUNNER_TEMP}/changes.patch"
+          git diff --cached --stat
+          git diff --cached --binary -- "versioned_docs/version-${minor}/commands" > "${RUNNER_TEMP}/commands.patch"
 
+      - name: Upload the command pages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: commands-${{ matrix.release }}
+          path: ${{ runner.temp }}/commands.patch
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Check for broken links
+        run: |
+          set -o pipefail
+          npm ci
+          NODE_OPTIONS="--localstorage-file=${RUNNER_TEMP}/docusaurus-localstorage" \
+            npx docusaurus build 2>&1 | tee "${RUNNER_TEMP}/build.log"
+          if grep -E "Docusaurus found broken (links|anchors)|couldn't be resolved" "${RUNNER_TEMP}/build.log"; then
+            echo "::error::The site has broken links after the update."
+            exit 1
+          fi
+
+  # Opens a PR for each release with the App key. It runs only tools/bump-patch.js
+  # from this commit, which uses no packages, and takes nothing from patch-docs
+  # except the command pages, because code that ran there could have changed
+  # the artifact. It runs only when patch-docs passed for every release, so one
+  # release that fails its checks holds back the others until it is fixed.
+  open-patch-prs:
+    needs: [plan-patches, patch-docs]
+    if: needs.plan-patches.outputs.releases != '[]' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    runs-on: ubuntu-latest
+    environment: release
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.plan-patches.outputs.releases) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the command pages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: commands-${{ matrix.release }}
+          path: ${{ runner.temp }}/commands
+
+      - name: Update the docs
+        id: update
+        env:
+          RELEASE: ${{ matrix.release }}
+        run: |
+          previous=$(node tools/bump-patch.js "$RELEASE")
+          minor="${RELEASE%.*}"
           commands="versioned_docs/version-${minor}/commands"
+          # Only the command pages come from the artifact.
+          git apply --include="${commands}/*" "${RUNNER_TEMP}/commands/commands.patch"
+          git add -A
+          echo "minor=${minor}" >> "$GITHUB_OUTPUT"
+
           {
             echo "Updates the ${minor} docs for ORAS CLI v${RELEASE} (from v${previous})."
             echo
@@ -250,68 +312,6 @@ jobs:
           } > "${RUNNER_TEMP}/body.md"
           cat "${RUNNER_TEMP}/body.md"
 
-      # Uploaded before npm ci, so no npm package can change what open-patch-prs
-      # applies. A failed check below still fails the job and holds the PR back.
-      - name: Upload the changes
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: docs-${{ matrix.release }}
-          # A re-run after a failed check uploads again.
-          overwrite: true
-          path: |
-            ${{ runner.temp }}/changes.patch
-            ${{ runner.temp }}/body.md
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
-
-      - name: Check for broken links
-        run: |
-          set -o pipefail
-          npm ci
-          NODE_OPTIONS="--localstorage-file=${RUNNER_TEMP}/docusaurus-localstorage" \
-            npx docusaurus build 2>&1 | tee "${RUNNER_TEMP}/build.log"
-          if grep -E "Docusaurus found broken (links|anchors)|couldn't be resolved" "${RUNNER_TEMP}/build.log"; then
-            echo "::error::The site has broken links after the update."
-            exit 1
-          fi
-
-  # Applies each patch from patch-docs and opens its PR. It runs no code from
-  # the patch or from npm, so it is the only job that uses the App key. It runs
-  # only when patch-docs passed for every release, so one release that fails
-  # its checks holds back the others until it is fixed.
-  open-patch-prs:
-    needs: [plan-patches, patch-docs]
-    if: needs.plan-patches.outputs.releases != '[]' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
-    runs-on: ubuntu-latest
-    environment: release
-    permissions: {}
-    strategy:
-      fail-fast: false
-      matrix:
-        release: ${{ fromJSON(needs.plan-patches.outputs.releases) }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Download the changes
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: docs-${{ matrix.release }}
-          path: ${{ runner.temp }}/docs
-
-      - name: Apply the changes
-        id: apply
-        env:
-          RELEASE: ${{ matrix.release }}
-        run: |
-          git apply "${RUNNER_TEMP}/docs/changes.patch"
-          echo "minor=${RELEASE%.*}" >> "$GITHUB_OUTPUT"
-
       - name: Mint release App token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -329,15 +329,15 @@ jobs:
           base: main
           # One branch per minor version, so a newer patch updates the open PR
           # instead of opening a second one.
-          branch: automation/docs-${{ steps.apply.outputs.minor }}-patch
+          branch: automation/docs-${{ steps.update.outputs.minor }}-patch
           add-paths: |
             versions-map
             versioned_docs
             src/components/ORAS_CLI/index.jsx
-          commit-message: 'docs: update ${{ steps.apply.outputs.minor }} docs for ORAS CLI v${{ matrix.release }}'
+          commit-message: 'docs: update ${{ steps.update.outputs.minor }} docs for ORAS CLI v${{ matrix.release }}'
           author: oras-project-release-bot[bot] <362079208+oras-project-release-bot[bot]@users.noreply.github.com>
           committer: oras-project-release-bot[bot] <362079208+oras-project-release-bot[bot]@users.noreply.github.com>
           sign-commits: true
           signoff: true
-          title: 'docs: update ${{ steps.apply.outputs.minor }} docs for ORAS CLI v${{ matrix.release }}'
-          body-path: ${{ runner.temp }}/docs/body.md
+          title: 'docs: update ${{ steps.update.outputs.minor }} docs for ORAS CLI v${{ matrix.release }}'
+          body-path: ${{ runner.temp }}/body.md
