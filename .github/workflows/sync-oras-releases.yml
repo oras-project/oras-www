@@ -24,6 +24,10 @@ on:
         description: Only print the changes
         type: boolean
         default: true
+      release:
+        description: Update the docs for this ORAS CLI patch release (X.Y.Z) only, even if its PR is open
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -153,7 +157,18 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
         run: |
+          if [[ -n "$RELEASE" ]]; then
+            # A rerun for one release, rebuilt even if its PR is open.
+            releases=$(node tools/bump-patch.js plan "v${RELEASE}")
+            if [[ "$releases" == "[]" ]]; then
+              echo "::error::${RELEASE} is not a new patch release of a documented minor version."
+              exit 1
+            fi
+            echo "releases=${releases}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Captured first, so a failed gh call fails the step.
           out=$(gh release list --repo oras-project/oras --limit 100 \
             --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
@@ -317,7 +332,7 @@ jobs:
             echo "- the \`gpg --verify\` signature time and the \`gh attestation verify\` digest in \`how_to_guides/verifying_binaries.mdx\`"
             echo "- that WinGet and setup-oras already offer v${RELEASE}"
             echo
-            echo "Push those fixes to this PR. The daily run leaves it alone until a newer ${minor} patch is released, which replaces it. If this PR is closed without merging, the next run opens it again."
+            echo "Push those fixes to this PR. The daily run leaves it alone until a newer ${minor} patch is released or it has a merge conflict; either rebuilds it from main and drops pushed commits. If this PR is closed without merging, the next run opens it again."
             echo
             echo "Opened by \`.github/workflows/sync-oras-releases.yml\`."
           } > "${RUNNER_TEMP}/body.md"
