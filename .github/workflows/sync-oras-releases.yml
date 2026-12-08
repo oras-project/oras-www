@@ -229,8 +229,9 @@ jobs:
   # Opens a PR for each release with the App key. It makes the same update as
   # patch-docs instead of taking files from it, because the npm packages that
   # ran there could have changed them. It runs no npm packages, and builds the
-  # command reference in a container that sees only this checkout, so the oras
-  # release's code and its Go modules can't reach the runner or the App key.
+  # command reference in a container that gets only a copy of its inputs, so
+  # the oras release's code and its Go modules can't reach the checkout, the
+  # runner or the App key.
   # It runs only when patch-docs passed for every release, so one release that
   # fails its checks holds back the others until it is fixed.
   open-patch-prs:
@@ -258,16 +259,28 @@ jobs:
           minor="${RELEASE%.*}"
           commands="versioned_docs/version-${minor}/commands"
           git add -A -- versions-map "versioned_docs/version-${minor}" src/components/ORAS_CLI/index.jsx
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src -e HOME=/tmp -e GOTOOLCHAIN=auto \
+
+          # The container gets a read-only copy of only its inputs and an empty
+          # output directory, never this checkout or its .git.
+          work=$(mktemp -d)
+          mkdir -p "$work/in/tools/genclidoc" "$work/in/${commands}" "$work/out"
+          cp versions.json versions-map "$work/in/"
+          cp tools/genclidoc/refresh.sh tools/genclidoc/*.go "$work/in/tools/genclidoc/"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOTOOLCHAIN=auto \
+            -v "$work/in:/in:ro" -v "$work/out:/out" \
             golang:1.26-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff \
-            ./tools/genclidoc/refresh.sh "$minor"
-          # The container may change only the command pages.
-          unexpected=$( { git diff --name-only; git ls-files --others --exclude-standard; } |
-            grep -v -E "^${commands//./\\.}/[^/]+\\.mdx$" || true)
-          if [[ -n "$unexpected" ]]; then
-            echo "::error::Building the command reference changed other files: ${unexpected//$'\n'/, }"
-            exit 1
-          fi
+            sh -c 'cp -R /in /tmp/src && /tmp/src/tools/genclidoc/refresh.sh "$1" &&
+              cp /tmp/src/versioned_docs/version-"$1"/commands/*.mdx /out/' sh "$minor"
+
+          # Take back only regular .mdx files with plain names.
+          for page in "$work"/out/*; do
+            if [[ -L "$page" || ! -f "$page" || ! "$(basename "$page")" =~ ^[a-z0-9][a-z0-9_.-]*\.mdx$ ]]; then
+              echo "::error::Unexpected file from the command reference build: $(basename "$page")"
+              exit 1
+            fi
+          done
+          find "$commands" -maxdepth 1 -name '*.mdx' -delete
+          cp "$work"/out/*.mdx "$commands/"
           git add -A -- "$commands"
           echo "minor=${minor}" >> "$GITHUB_OUTPUT"
 
