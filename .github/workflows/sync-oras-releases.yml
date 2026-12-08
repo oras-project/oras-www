@@ -173,9 +173,9 @@ jobs:
           echo "releases=${releases}" >> "$GITHUB_OUTPUT"
           echo "New patch releases: ${releases}"
 
-  # Regenerates the command reference for each new patch release. That builds
-  # oras, and the link check runs npm packages, so this job has no secrets. It
-  # hands only the regenerated command pages to open-patch-prs.
+  # Updates the docs for each new patch release and checks that the site still
+  # builds with no broken links. The build runs npm packages, so this job has
+  # no secrets and hands nothing to open-patch-prs.
   patch-docs:
     needs: plan-patches
     if: needs.plan-patches.outputs.releases != '[]'
@@ -199,7 +199,6 @@ jobs:
           cache: false
 
       - name: Update the docs
-        id: update
         env:
           RELEASE: ${{ matrix.release }}
           # A release may need a newer Go than setup-go installed.
@@ -210,14 +209,6 @@ jobs:
           ./tools/genclidoc/refresh.sh "$minor"
           git add -A
           git diff --cached --stat
-          echo "minor=${minor}" >> "$GITHUB_OUTPUT"
-
-      - name: Upload the command pages
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: commands-${{ matrix.release }}
-          path: versioned_docs/version-${{ steps.update.outputs.minor }}/commands/*.mdx
-          if-no-files-found: error
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -235,12 +226,13 @@ jobs:
             exit 1
           fi
 
-  # Opens a PR for each release with the App key. It runs only scripts from this
-  # commit that use no packages, and takes nothing from patch-docs except the
-  # command pages, which it checks first, because code that ran there could
-  # have changed the artifact. It runs only when patch-docs passed for every
-  # release, so one release that fails its checks holds back the others until
-  # it is fixed.
+  # Opens a PR for each release with the App key. It makes the same update as
+  # patch-docs instead of taking files from it, because the npm packages that
+  # ran there could have changed them. Regenerating the command reference runs
+  # the oras release's own code and its Go modules, which go verifies against
+  # sum.golang.org, but no npm packages. It runs only when patch-docs passed for
+  # every release, so one release that fails its checks holds back the others
+  # until it is fixed.
   open-patch-prs:
     needs: [plan-patches, patch-docs]
     if: needs.plan-patches.outputs.releases != '[]' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
@@ -257,26 +249,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download the command pages
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          name: commands-${{ matrix.release }}
-          path: ${{ runner.temp }}/commands
+          go-version-file: tools/genclidoc/go.mod
+          cache: false
 
       - name: Update the docs
         id: update
         env:
           RELEASE: ${{ matrix.release }}
+          GOTOOLCHAIN: auto
         run: |
-          # Only the command pages come from the artifact: regular .mdx files
-          # that can't add JSX or JavaScript to the site. They replace the
-          # version's pages, as tools/genclidoc/refresh.sh does.
-          node tools/check-command-pages.js "${RUNNER_TEMP}/commands"
           previous=$(node tools/bump-patch.js "$RELEASE")
           minor="${RELEASE%.*}"
           commands="versioned_docs/version-${minor}/commands"
-          find "$commands" -maxdepth 1 -name '*.mdx' -delete
-          cp "${RUNNER_TEMP}"/commands/*.mdx "$commands/"
+          ./tools/genclidoc/refresh.sh "$minor"
           git add -A -- versions-map "versioned_docs/version-${minor}" src/components/ORAS_CLI/index.jsx
           echo "minor=${minor}" >> "$GITHUB_OUTPUT"
 
