@@ -6,73 +6,66 @@ warning: Do NOT modify this generated file
 
 # oras backup
 
+[Experimental] Back up artifacts from a registry into an OCI image layout
+
+## Synopsis
+
 [Experimental] Back up artifacts from a registry into an OCI image layout, saved either as a directory or a tar archive.
 The output format is determined by the file extension of the specified output path: if it ends with ".tar", the output will be a tar archive; otherwise, it will be a directory.
 
-```bash
-oras backup [flags] --output <path> <registry>/<repository>[:<ref1>[,<ref2>...]]
+Example - Back up a single artifact to a directory:
 ```
-
-## Examples
-
-Back up a single artifact to a directory:
-
-```bash
 oras backup --output hello localhost:5000/hello:v1
 ```
 
-Back up to a tar archive:
-
-```bash
+Example - Back up to a tar archive:
+```
 oras backup --output hello.tar localhost:5000/hello:v1
 ```
 
-Back up an artifact along with its referrers (e.g. attestations, SBOMs):
-
-```bash
+Example - Back up an artifact along with its referrers (e.g. attestations, SBOMs):
+```
 oras backup --output hello --include-referrers localhost:5000/hello:v1
 ```
 
-Back up multiple specific tags:
-
-```bash
+Example - Back up multiple specific tags:
+```
 oras backup --output hello localhost:5000/hello:v1,v2,v3
 ```
 
-Back up all tagged artifacts in a repository:
-
-```bash
+Example - Back up all tagged artifacts in a repository:
+```
 oras backup --output hello localhost:5000/hello
 ```
 
-Use Referrers API for discovering referrers:
-
-```bash
+Example - Use Referrers API for discovering referrers:
+```
 oras backup --output hello --include-referrers --distribution-spec v1.1-referrers-api localhost:5000/hello:v1
 ```
 
-Use Referrers Tag Schema for discovering referrers:
-
-```bash
+Example - Use Referrers Tag Schema for discovering referrers:
+```
 oras backup --output hello --include-referrers --distribution-spec v1.1-referrers-tag localhost:5000/hello:v1
 ```
 
-Back up from an insecure registry:
-
-```bash
+Example - Back up from an insecure registry:
+```
 oras backup --output hello --insecure localhost:5000/hello:v1
 ```
 
-Back up from a registry using plain HTTP (no TLS):
-
-```bash
+Example - Back up from a registry using plain HTTP (no TLS):
+```
 oras backup --output hello --plain-http localhost:5000/hello:v1
 ```
 
-Set custom concurrency level:
-
-```bash
+Example - Set custom concurrency level:
+```
 oras backup --output hello --concurrency 6 localhost:5000/hello:v1
+```
+
+
+```
+oras backup [flags] --output <path> <registry>/<repository>[:<ref1>[,<ref2>...]]
 ```
 
 ## Options
@@ -99,3 +92,8 @@ oras backup --output hello --concurrency 6 localhost:5000/hello:v1
       --resolve host:port:address[:address_port]   customized DNS for registry, formatted in host:port:address[:address_port]
   -u, --username string                            registry username
 ```
+
+## SEE ALSO
+
+* [oras](./use_oras_cli)
+

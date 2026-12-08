@@ -8,28 +8,28 @@ warning: Do NOT modify this generated file
 
 Delete a blob from a remote registry
 
-```bash
-oras blob delete [flags] <name>@<digest>
+## Synopsis
+
+Delete a blob from a remote registry
+
+Example - Delete a blob:
 ```
-
-## Examples
-
-Delete a blob:
-
-```bash
 oras blob delete localhost:5000/hello@sha256:9a201d228ebd966211f7d1131be19f152be428bd373a92071c71d8deaf83b3e5
 ```
 
-Delete a blob without prompting confirmation:
-
-```bash
+Example - Delete a blob without prompting confirmation:
+```
 oras blob delete --force localhost:5000/hello@sha256:9a201d228ebd966211f7d1131be19f152be428bd373a92071c71d8deaf83b3e5
 ```
 
-Delete a blob and print its descriptor:
-
-```bash
+Example - Delete a blob and print its descriptor:
+```
 oras blob delete --descriptor --force localhost:5000/hello@sha256:9a201d228ebd966211f7d1131be19f152be428bd373a92071c71d8deaf83b3e5
+```
+  
+
+```
+oras blob delete [flags] <name>@<digest>
 ```
 
 ## Options
