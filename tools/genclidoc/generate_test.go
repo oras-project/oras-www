@@ -80,6 +80,16 @@ func TestEscapeMDX(t *testing.T) {
 			want: "load it:\n\n```\nsource <(oras completion bash)\ncompinit\n```\n\nafter \\> c",
 		},
 		{
+			name: "example commands indented with two spaces become a fence",
+			in:   "Example - Push <a>:\n  oras push localhost:5000/a:v1 \\\n    a.txt\n\nExample - Pull:\n  oras pull b",
+			want: "Example - Push \\<a\\>:\n```\noras push localhost:5000/a:v1 \\\n  a.txt\n```\n\nExample - Pull:\n```\noras pull b\n```",
+		},
+		{
+			name: "a line of only spaces ends an indented run",
+			in:   "Example:\n  oras blob delete a\n  \nafter",
+			want: "Example:\n```\noras blob delete a\n```\n  \nafter",
+		},
+		{
 			name: "tab-indented run at end of input is closed",
 			in:   "x\n\tcmd > out",
 			want: "x\n```\ncmd > out\n```",
@@ -95,17 +105,16 @@ func TestEscapeMDX(t *testing.T) {
 }
 
 func TestGenerateEscapesOutsideFencesOnly(t *testing.T) {
-	rootCmd := &cobra.Command{
-		Use:   "oras",
-		Short: "short <tag> {brace}",
-		Long:  "before <x>\n```\ninside <y> {z}\n```\nafter {ok}",
-	}
+	rootCmd := &cobra.Command{Use: "oras"}
 	widget := &cobra.Command{
 		Use:   "widget <name>",
 		Short: "child <short>",
+		Long:  "before <x>\n```\ninside <y> {z}\n### Inside\n```\nafter {ok}",
 		Run:   noop,
 	}
 	widget.Flags().String("output", "", "write to <file>")
+	part := &cobra.Command{Use: "part", Short: "part <short> {brace}", Run: noop}
+	widget.AddCommand(part)
 	rootCmd.AddCommand(widget)
 
 	dir := t.TempDir()
@@ -122,6 +131,15 @@ func TestGenerateEscapesOutsideFencesOnly(t *testing.T) {
 	if !strings.Contains(body, `child \<short\>`) {
 		t.Fatalf("short was not escaped:\n%s", body)
 	}
+	if !strings.Contains(body, "before \\<x\\>") {
+		t.Fatalf("long prose was not escaped:\n%s", body)
+	}
+	if !strings.Contains(body, "inside <y> {z}") {
+		t.Fatalf("fenced long text was escaped:\n%s", body)
+	}
+	if !strings.Contains(body, "after \\{ok\\}") {
+		t.Fatalf("long prose after the fence was not escaped:\n%s", body)
+	}
 	if !strings.Contains(body, "widget <name>") {
 		t.Fatalf("usage inside a fence was escaped:\n%s", body)
 	}
@@ -131,28 +149,23 @@ func TestGenerateEscapesOutsideFencesOnly(t *testing.T) {
 	if !strings.Contains(body, "](./use_oras_cli)") {
 		t.Fatalf("parent link was not rewritten:\n%s", body)
 	}
-	if strings.Contains(body, "](oras.md)") || strings.Contains(body, "oras.md)") {
+	if strings.Contains(body, "oras.md)") {
 		t.Fatalf("unrewritten oras.md link:\n%s", body)
 	}
-
-	parent := readFile(t, filepath.Join(dir, "use_oras_cli.mdx"))
-	if !strings.Contains(parent, `short \<tag\> \{brace\}`) {
-		t.Fatalf("root short was not escaped:\n%s", parent)
+	if !strings.HasPrefix(strings.SplitN(body, "---\n\n", 2)[1], "# oras widget\n") {
+		t.Fatalf("page does not start with an H1 for the command:\n%s", body)
 	}
-	if !strings.Contains(parent, "before \\<x\\>") {
-		t.Fatalf("long prose was not escaped:\n%s", parent)
+	if !strings.Contains(body, "\n## Options\n") || strings.Contains(body, "\n### Options\n") {
+		t.Fatalf("section headings were not promoted to H2:\n%s", body)
 	}
-	if !strings.Contains(parent, "inside <y> {z}") {
-		t.Fatalf("fenced long text was escaped:\n%s", parent)
+	if !strings.Contains(body, "\n### Inside\n") {
+		t.Fatalf("a heading inside a fence was changed:\n%s", body)
 	}
-	if !strings.Contains(parent, "after \\{ok\\}") {
-		t.Fatalf("long prose after the fence was not escaped:\n%s", parent)
+	if !strings.Contains(body, "](./oras_widget_part)") {
+		t.Fatalf("child link was not rewritten:\n%s", body)
 	}
-	if !strings.Contains(parent, "](./oras_widget)") {
-		t.Fatalf("child link was not rewritten:\n%s", parent)
-	}
-	if !strings.Contains(parent, `child \<short\>`) {
-		t.Fatalf("see-also short was not escaped:\n%s", parent)
+	if !strings.Contains(body, `part \<short\> \{brace\}`) {
+		t.Fatalf("see-also short was not escaped:\n%s", body)
 	}
 }
 
@@ -261,6 +274,74 @@ func TestHelpCompletionHiddenDeprecated(t *testing.T) {
 	indexPage := readFile(t, filepath.Join(dir, "oras_manifest_index_create.mdx"))
 	if !strings.Contains(indexPage, "](./oras_manifest_index)") {
 		t.Fatalf("index child did not link to the index page:\n%s", indexPage)
+	}
+}
+
+func TestRootPageListsEveryCommand(t *testing.T) {
+	rootCmd := &cobra.Command{Use: "oras"}
+	blob := &cobra.Command{Use: "blob", Short: "Blob operations"}
+	blob.AddCommand(&cobra.Command{Use: "fetch", Short: "Fetch a blob", Run: noop})
+	rootCmd.AddCommand(blob, &cobra.Command{Use: "push", Short: "Push <files>", Run: noop})
+
+	dir := t.TempDir()
+	if err := generate(rootCmd, dir); err != nil {
+		t.Fatal(err)
+	}
+	text := readFile(t, filepath.Join(dir, "use_oras_cli.mdx"))
+	for _, want := range []string{
+		"# Use the ORAS command line\n",
+		"execute `oras help`:\n\n```\nUsage:\n  oras [command]\n",
+		// Grouping commands have no page, so the usage block is the only
+		// place that lists them. It is code, so nothing in it is escaped.
+		"  blob        Blob operations\n",
+		"  push        Push <files>\n",
+		"  completion  ",
+		"Flags:\n  -h, --help",
+		"for more information about a command.\n```\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("root page is missing %q:\n%s", want, text)
+		}
+	}
+
+	push := readFile(t, filepath.Join(dir, "oras_push.mdx"))
+	if !strings.Contains(push, "* [oras](./use_oras_cli)\n") {
+		t.Errorf("link to the root page keeps a dangling dash:\n%s", push)
+	}
+}
+
+func TestSeeAlsoLinksOnlyToWrittenPages(t *testing.T) {
+	rootCmd := &cobra.Command{Use: "oras"}
+	blob := &cobra.Command{Use: "blob", Short: "Blob operations"}
+	blob.AddCommand(&cobra.Command{Use: "fetch", Short: "Fetch a blob", Run: noop})
+	manifest := &cobra.Command{Use: "manifest", Short: "Manifest operations"}
+	index := &cobra.Command{Use: "index", Short: "Index operations"}
+	index.AddCommand(&cobra.Command{Use: "create", Short: "Create an index", Run: noop})
+	manifest.AddCommand(index)
+	rootCmd.AddCommand(blob, manifest)
+
+	dir := t.TempDir()
+	if err := generate(rootCmd, dir); err != nil {
+		t.Fatal(err)
+	}
+	pages := fileSet(t, dir)
+	for name := range pages {
+		text := readFile(t, filepath.Join(dir, name))
+		for _, link := range strings.Split(text, "](./")[1:] {
+			target, _, _ := strings.Cut(link, ")")
+			if _, ok := pages[target+".mdx"]; !ok {
+				t.Errorf("%s links to ./%s, which has no page", name, target)
+			}
+		}
+	}
+
+	// The parent grouping command has no page, so nothing is left to list.
+	if text := readFile(t, filepath.Join(dir, "oras_blob_fetch.mdx")); strings.Contains(text, "SEE ALSO") {
+		t.Errorf("oras_blob_fetch.mdx keeps an empty SEE ALSO section:\n%s", text)
+	}
+	// Links to pages that exist are kept.
+	if text := readFile(t, filepath.Join(dir, "oras_manifest_index.mdx")); !strings.Contains(text, "](./oras_manifest_index_create)") {
+		t.Errorf("oras_manifest_index.mdx lost its link to a written child:\n%s", text)
 	}
 }
 

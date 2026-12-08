@@ -67,7 +67,7 @@ function retireVersions(root) {
 
   const kept = versions.filter((version) => !retired.includes(version));
   fs.writeFileSync(versionsFile, `${JSON.stringify(kept, null, 2)}\n`);
-  // Like refresh-commands.sh, which reads the version with awk's $1.
+  // Like tools/genclidoc/refresh.sh, which reads the version with awk's $1.
   fs.writeFileSync(mapFile, map.filter((line) => !retired.includes(line.trim().split(/\s+/)[0])).join('\n'));
   fs.writeFileSync(netlifyFile, netlify);
   for (const version of retired) {

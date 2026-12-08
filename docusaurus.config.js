@@ -7,7 +7,7 @@ const darkCodeTheme = require("prism-react-renderer").themes.dracula;
 const docVersions = require("./versions.json");
 
 // Docusaurus shows the "unmaintained" banner on every version listed after the
-// latest one in versions.json. Preview versions (see tools/refresh-commands.sh)
+// latest one in versions.json. Preview versions (see tools/genclidoc/README.md)
 // are appended there too, but are newer than the latest release, so show the
 // "unreleased" banner on them instead.
 const previewVersions = Object.fromEntries(
