@@ -1,83 +1,75 @@
 ---
 title: oras restore
-sidebar_position: 220
+sidebar_position: 270
 warning: Do NOT modify this generated file
 ---
 
 # oras restore
 
+[Experimental] Restore artifacts to a registry from an OCI image layout
+
+## Synopsis
+
 [Experimental] Restore artifacts to a registry from an OCI image layout, which can be either a directory or a tar archive.
 
-```bash
-oras restore [flags] --input <path> <registry>/<repository>[:<ref1>[,<ref2>...]]
+Example - Restore a single artifact from a tar archive:
 ```
-
-## Examples
-
-Restore a single artifact from a tar archive:
-
-```bash
 oras restore --input hello.tar localhost:5000/hello:v1
 ```
 
-Restore a single artifact from a directory:
-
-```bash
+Example - Restore a single artifact from a directory:
+```
 oras restore --input hello localhost:5000/hello:v1
 ```
 
-Perform a dry run without actually uploading artifacts:
-
-```bash
+Example - Perform a dry run without actually uploading artifacts:
+```
 oras restore --input hello --dry-run localhost:5000/hello:v1
 ```
 
-Restore multiple specific tags:
-
-```bash
+Example - Restore multiple specific tags:
+```
 oras restore --input hello localhost:5000/hello:v1,v2
 ```
 
-Restore all tagged artifacts:
-
-```bash
+Example - Restore all tagged artifacts:
+```
 oras restore --input hello localhost:5000/hello
 ```
 
-Exclude referrers when restoring artifacts:
-
-```bash
+Example - Exclude referrers when restoring artifacts:
+```
 oras restore --input hello --exclude-referrers localhost:5000/hello
 ```
 
-Use Referrers API for discovering referrers:
-
-```bash
+Example - Use Referrers API for discovering referrers:
+```
 oras restore --input hello --distribution-spec v1.1-referrers-api localhost:5000/hello
 ```
 
-Use Referrers Tag Schema for discovering referrers:
-
-```bash
+Example - Use Referrers Tag Schema for discovering referrers:
+```
 oras restore --input hello --distribution-spec v1.1-referrers-tag localhost:5000/hello
 ```
 
-Restore to an insecure registry:
-
-```bash
+Example - Restore to an insecure registry:
+```
 oras restore --input hello --insecure localhost:5000/hello:v1
 ```
 
-Restore to a plain HTTP registry (no TLS):
-
-```bash
+Example - Restore to a plain HTTP registry (no TLS):
+```
 oras restore --input hello --plain-http localhost:5000/hello:v1
 ```
 
-Set custom concurrency level:
-
-```bash
+Example - Set custom concurrency level:
+```
 oras restore --input hello --concurrency 6 localhost:5000/hello:v1
+```
+
+
+```
+oras restore [flags] --input <path> <registry>/<repository>[:<ref1>[,<ref2>...]]
 ```
 
 ## Options
@@ -105,3 +97,8 @@ oras restore --input hello --concurrency 6 localhost:5000/hello:v1
       --resolve host:port:address[:address_port]   customized DNS for registry, formatted in host:port:address[:address_port]
   -u, --username string                            registry username
 ```
+
+## SEE ALSO
+
+* [oras](./use_oras_cli)
+

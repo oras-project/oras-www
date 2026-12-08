@@ -76,7 +76,7 @@ If there are changes needed in the command documentation, make fixes to the comm
 The build does not regenerate these files.
 When `versions.json` or `versions-map` changes, run `make refresh-commands` (or `npm run refresh-commands`) and commit the regenerated files under `versioned_docs/version-*/commands/`.
 If any of the files are out of date, they will show up as modified.
-See the comments in `tools/refresh-commands.sh` for more details.
+See [`tools/genclidoc/README.md`](tools/genclidoc/README.md) for more details, including how to add a preview version and promote it to GA.
 
 ## Code of Conduct
 

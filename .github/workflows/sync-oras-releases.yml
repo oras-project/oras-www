@@ -66,7 +66,6 @@ jobs:
         run: |
           set -o pipefail
           npm ci
-          # Not `npm run build`, which also regenerates the command pages of every version.
           NODE_OPTIONS="--localstorage-file=${RUNNER_TEMP}/docusaurus-localstorage" \
             npx docusaurus build 2>&1 | tee "${RUNNER_TEMP}/build.log"
           if grep -E "Docusaurus found broken (links|anchors)|couldn't be resolved" "${RUNNER_TEMP}/build.log"; then

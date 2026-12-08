@@ -1,6 +1,6 @@
 ---
 title: oras login
-sidebar_position: 90
+sidebar_position: 130
 warning: Do NOT modify this generated file
 ---
 
@@ -8,46 +8,43 @@ warning: Do NOT modify this generated file
 
 Log in to a remote registry
 
-```bash
-oras login [flags] <registry>
+## Synopsis
+
+Log in to a remote registry
+
+Example - Log in with username and password from command line flags:
 ```
-
-## Examples
-
-Log in with username and password from command line flags:
-
-```bash
 oras login -u username -p password localhost:5000
 ```
 
-Log in with username and password from stdin:
-
-```bash
+Example - Log in with username and password from stdin:
+```
 oras login -u username --password-stdin localhost:5000
 ```
 
-Log in with identity token from command line flags:
-
-```bash
+Example - Log in with identity token from command line flags:
+```
 oras login --identity-token token localhost:5000
 ```
 
-Log in with identity token from stdin:
-
-```bash
+Example - Log in with identity token from stdin:
+```
 oras login --identity-token-stdin localhost:5000
 ```
 
-Log in with username and password in an interactive terminal:
-
-```bash
+Example - Log in with username and password in an interactive terminal:
+```
 oras login localhost:5000
 ```
 
-Log in with username and password in an interactive terminal and no TLS check:
-
-```bash
+Example - Log in with username and password in an interactive terminal and no TLS check:
+```
 oras login --insecure localhost:5000
+```
+
+
+```
+oras login [flags] <registry>
 ```
 
 ## Options
@@ -69,3 +66,8 @@ oras login --insecure localhost:5000
       --resolve host:port:address[:address_port]   customized DNS for registry, formatted in host:port:address[:address_port]
   -u, --username string                            registry username
 ```
+
+## SEE ALSO
+
+* [oras](./use_oras_cli)
+

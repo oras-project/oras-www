@@ -1,6 +1,6 @@
 ---
 title: oras push
-sidebar_position: 150
+sidebar_position: 190
 warning: Do NOT modify this generated file
 ---
 
@@ -8,112 +8,98 @@ warning: Do NOT modify this generated file
 
 Push files to a registry or an OCI image layout
 
-```bash
-oras push [flags] <name>[:<tag>[,<tag>][...]] <file>[:<type>] [...]
+## Synopsis
+
+Push files to a registry or an OCI image layout
+
+Example - Push file "hi.txt" with media type "application/vnd.oci.image.layer.v1.tar" (default):
 ```
-
-## Examples
-
-Push file "hi.txt" with media type "application/vnd.oci.image.layer.v1.tar" (default):
-
-```bash
 oras push localhost:5000/hello:v1 hi.txt
 ```
 
-Push file "hi.txt" and export the pushed manifest to a specified path:
-
-```bash
+Example - Push file "hi.txt" and export the pushed manifest to a specified path:
+```
 oras push --export-manifest manifest.json localhost:5000/hello:v1 hi.txt
 ```
 
-Push file "hi.txt" with the custom media type "application/vnd.me.hi":
-
-```bash
+Example - Push file "hi.txt" with the custom media type "application/vnd.me.hi":
+```
 oras push localhost:5000/hello:v1 hi.txt:application/vnd.me.hi
 ```
 
-Push multiple files with different media types:
-
-```bash
+Example - Push multiple files with different media types:
+```
 oras push localhost:5000/hello:v1 hi.txt:application/vnd.me.hi bye.txt:application/vnd.me.bye
 ```
 
-Push file with colon in name "hi:txt" with the default media type:
-
-```bash
+Example - Push file with colon in name "hi:txt" with the default media type:
+```
 oras push localhost:5000/hello:v1 hi:txt:
 ```
 
-Push file "hi.txt" with artifact type "application/vnd.example+type":
-
-```bash
+Example - Push file "hi.txt" with artifact type "application/vnd.example+type":
+```
 oras push --artifact-type application/vnd.example+type localhost:5000/hello:v1 hi.txt
 ```
 
-Push file "hi.txt" with config type "application/vnd.me.config":
-
-```bash
+Example - Push file "hi.txt" with config type "application/vnd.me.config":
+```
 oras push --image-spec v1.0 --artifact-type application/vnd.me.config localhost:5000/hello:v1 hi.txt
 ```
 
-Push file "hi.txt" with the custom manifest config "config.json" of the custom media type "application/vnd.me.config":
-
-```bash
+Example - Push file "hi.txt" with the custom manifest config "config.json" of the custom media type "application/vnd.me.config":
+```
 oras push --config config.json:application/vnd.me.config localhost:5000/hello:v1 hi.txt
 ```
 
-[Experimental] Push file "hi.txt" and format output in JSON:
-
-```bash
+Example - [Experimental] Push file "hi.txt" and format output in JSON:
+```
 oras push localhost:5000/hello:v1 hi.txt --format json
 ```
 
-[Experimental] Push file "hi.txt" and format output with Go template:
-
-```bash
+Example - [Experimental] Push file "hi.txt" and format output with Go template:
+```
 oras push localhost:5000/hello:v1 hi.txt --format go-template="{{.digest}}"
 ```
 
-Push file to the insecure registry:
-
-```bash
+Example - Push file to the insecure registry:
+```
 oras push --insecure localhost:5000/hello:v1 hi.txt
 ```
 
-Push file to the HTTP registry:
-
-```bash
+Example - Push file to the HTTP registry:
+```
 oras push --plain-http localhost:5000/hello:v1 hi.txt
 ```
 
-Push repository with manifest annotations:
-
-```bash
+Example - Push repository with manifest annotations:
+```
 oras push --annotation "key=val" localhost:5000/hello:v1
 ```
 
-Push repository with manifest annotation file:
-
-```bash
+Example - Push repository with manifest annotation file:
+```
 oras push --annotation-file annotation.json localhost:5000/hello:v1
 ```
 
-Push file "hi.txt" with multiple tags:
-
-```bash
+Example - Push file "hi.txt" with multiple tags:
+```
 oras push localhost:5000/hello:tag1,tag2,tag3 hi.txt
 ```
 
-Push file "hi.txt" with multiple tags and concurrency level tuned:
-
-```bash
+Example - Push file "hi.txt" with multiple tags and concurrency level tuned:
+```
 oras push --concurrency 6 localhost:5000/hello:tag1,tag2,tag3 hi.txt
 ```
 
-Push file "hi.txt" into an OCI image layout folder 'layout-dir' with tag 'test':
-
-```bash
+Example - Push file "hi.txt" into an OCI image layout folder 'layout-dir' with tag 'test':
+```
 oras push --oci-layout layout-dir:test hi.txt
+```
+
+
+```
+oras push [flags] <name>[:<tag>[,<tag>][...]] <file>[:<type>] [...]
 ```
 
 ## Options
@@ -150,3 +136,8 @@ oras push --oci-layout layout-dir:test hi.txt
   -u, --username string                            registry username
   -v, --verbose                                    verbose output
 ```
+
+## SEE ALSO
+
+* [oras](./use_oras_cli)
+

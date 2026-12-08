@@ -1,6 +1,6 @@
 ---
 title: oras logout
-sidebar_position: 100
+sidebar_position: 140
 warning: Do NOT modify this generated file
 ---
 
@@ -8,22 +8,23 @@ warning: Do NOT modify this generated file
 
 Log out from a remote registry
 
-```bash
-oras logout [flags] <registry>
+## Synopsis
+
+Log out from a remote registry
+
+Example - Log out from a registry:
 ```
-
-## Examples
-
-Log out from a registry:
-
-```bash
 oras logout localhost:5000
 ```
 
-Log out from a registry with a custom auth config path:
-
-```bash
+Example - Log out from a registry with a custom auth config path:
+```
 oras logout --registry-config ~/.config/oras/auth.json localhost:5000
+```
+
+
+```
+oras logout [flags] <registry>
 ```
 
 ## Options
@@ -33,3 +34,8 @@ oras logout --registry-config ~/.config/oras/auth.json localhost:5000
   -h, --help                          help for logout
       --registry-config stringArray   auth config path
 ```
+
+## SEE ALSO
+
+* [oras](./use_oras_cli)
+
