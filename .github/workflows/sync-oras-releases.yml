@@ -228,11 +228,11 @@ jobs:
 
   # Opens a PR for each release with the App key. It makes the same update as
   # patch-docs instead of taking files from it, because the npm packages that
-  # ran there could have changed them. Regenerating the command reference runs
-  # the oras release's own code and its Go modules, which go verifies against
-  # sum.golang.org, but no npm packages. It runs only when patch-docs passed for
-  # every release, so one release that fails its checks holds back the others
-  # until it is fixed.
+  # ran there could have changed them. It runs no npm packages, and builds the
+  # command reference in a container that sees only this checkout, so the oras
+  # release's code and its Go modules can't reach the runner or the App key.
+  # It runs only when patch-docs passed for every release, so one release that
+  # fails its checks holds back the others until it is fixed.
   open-patch-prs:
     needs: [plan-patches, patch-docs]
     if: needs.plan-patches.outputs.releases != '[]' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
@@ -249,23 +249,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: tools/genclidoc/go.mod
-          cache: false
-
       - name: Update the docs
         id: update
         env:
           RELEASE: ${{ matrix.release }}
-          GOTOOLCHAIN: auto
         run: |
           previous=$(node tools/bump-patch.js "$RELEASE")
           minor="${RELEASE%.*}"
           commands="versioned_docs/version-${minor}/commands"
-          ./tools/genclidoc/refresh.sh "$minor"
           git add -A -- versions-map "versioned_docs/version-${minor}" src/components/ORAS_CLI/index.jsx
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src -e HOME=/tmp -e GOTOOLCHAIN=auto \
+            golang:1.26-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff \
+            ./tools/genclidoc/refresh.sh "$minor"
+          # The container may change only the command pages.
+          unexpected=$( { git diff --name-only; git ls-files --others --exclude-standard; } |
+            grep -v -E "^${commands//./\\.}/[^/]+\\.mdx$" || true)
+          if [[ -n "$unexpected" ]]; then
+            echo "::error::Building the command reference changed other files: ${unexpected//$'\n'/, }"
+            exit 1
+          fi
+          git add -A -- "$commands"
           echo "minor=${minor}" >> "$GITHUB_OUTPUT"
 
           {
