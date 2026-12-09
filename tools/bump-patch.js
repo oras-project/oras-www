@@ -16,7 +16,8 @@
 
 // Updates the docs of a documented minor version for a new ORAS CLI patch
 // release. The command reference is regenerated separately, with
-// tools/genclidoc/refresh.sh.
+// tools/genclidoc/refresh.sh. tools/add-minor.js uses the same pin rewrite
+// when it adds a minor version.
 //
 // Usage:
 //   node tools/bump-patch.js plan <tag>...  prints, as a JSON array, the newest
@@ -73,6 +74,10 @@ function isHistory(line, version) {
 
 const RELEASE = /^(\d+)\.(\d+)\.(\d+)$/;
 
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function readVersions(root) {
   const versions = JSON.parse(fs.readFileSync(path.join(root, 'versions.json'), 'utf8'));
   const map = new Map();
@@ -120,6 +125,76 @@ function walk(directory) {
   });
 }
 
+// rewritePins returns the new contents of the pages under `docs`, with the
+// known pins moved from `previous` to `release`. `extraFrom` lists other
+// releases those same pins may still name, such as a preview's beta. When
+// `homepage` is set, that file is moved from `homepageFrom` (defaults to
+// `previous`) to `release`. It reads every page and throws, before any caller
+// writes, when a version it replaced is still somewhere that is not a known
+// pin or a history line.
+function rewritePins(docs, previous, release, { homepage, homepageFrom = previous, extraFrom = [], root, versionLabel } = {}) {
+  if (!root) {
+    throw new Error('root is required');
+  }
+  if (homepage && !fs.readFileSync(homepage, 'utf8').includes(`VERSION=\\"${homepageFrom}\\"`)) {
+    const where = versionLabel ? `, the version versions-map documents for ${versionLabel}` : '';
+    throw new Error(`${HOMEPAGE} does not install ${homepageFrom}${where}`);
+  }
+
+  const docFroms = [previous, ...extraFrom.filter((version) => version && version !== previous)];
+  const pins = new Map(Object.entries(PINS).map(([file, list]) => [path.join(docs, file), list]));
+
+  const changed = new Map();
+  for (const file of [...walk(docs), ...(homepage ? [homepage] : [])]) {
+    const text = fs.readFileSync(file, 'utf8');
+    let updated = text;
+    if (homepage && file === homepage) {
+      for (const [before, after] of HOMEPAGE_PINS) {
+        updated = updated.replaceAll(`${before}${homepageFrom}${after}`, `${before}${release}${after}`);
+      }
+    } else if (pins.has(file)) {
+      for (const from of docFroms) {
+        for (const [before, after] of pins.get(file)) {
+          updated = updated.replaceAll(`${before}${from}${after}`, `${before}${release}${after}`);
+        }
+      }
+    }
+    changed.set(file, updated);
+  }
+
+  const leftovers = [];
+  let label = previous;
+  for (const [file, text] of changed) {
+    const needles = homepage && file === homepage ? [homepageFrom] : docFroms;
+    for (const needle of needles) {
+      const old = new RegExp(`(?<![\\d.])${escapeRegExp(needle)}(?!\\d)`);
+      text.split('\n').forEach((line, i) => {
+        if (old.test(line) && !isHistory(line, needle)) {
+          if (leftovers.length === 0) {
+            label = needle;
+          }
+          leftovers.push(`${path.relative(root, file)}:${i + 1}: ${line}`);
+        }
+      });
+    }
+  }
+  if (leftovers.length > 0) {
+    throw new Error(`${label} is still in places that are not known pins or history lines:\n${leftovers.join('\n')}`);
+  }
+  return changed;
+}
+
+// bumpPins writes the rewritePins result. Callers that copy a version first
+// use rewritePins so a failed check never creates the copy.
+function bumpPins(docs, previous, release, options) {
+  const changed = rewritePins(docs, previous, release, options);
+  for (const [file, text] of changed) {
+    if (text !== fs.readFileSync(file, 'utf8')) {
+      fs.writeFileSync(file, text);
+    }
+  }
+}
+
 // bumpPatch updates the docs of minor version X.Y for release X.Y.Z and
 // returns the previous patch. It returns an empty string, and changes nothing,
 // when X.Y is not documented or already documents X.Y.Z or a newer patch. It
@@ -137,46 +212,10 @@ function bumpPatch(root, release) {
   }
 
   const docs = path.join(root, 'versioned_docs', `version-${version}`);
-  const pins = new Map(Object.entries(PINS).map(([file, list]) => [path.join(docs, file), list]));
   // The homepage follows the latest release; preview versions don't count.
-  if (versions.find((v) => !v.endsWith('-preview')) === version) {
-    pins.set(path.join(root, HOMEPAGE), HOMEPAGE_PINS);
-  }
+  const homepage = versions.find((v) => !v.endsWith('-preview')) === version ? path.join(root, HOMEPAGE) : undefined;
+  bumpPins(docs, previous, release, { homepage, root, versionLabel: version });
 
-  // Read and rewrite everything in memory first, so a failed check below
-  // leaves every file as it was.
-  const homepage = path.join(root, HOMEPAGE);
-  if (pins.has(homepage) && !fs.readFileSync(homepage, 'utf8').includes(`VERSION=\\"${previous}\\"`)) {
-    throw new Error(`${HOMEPAGE} does not install ${previous}, the version versions-map documents for ${version}`);
-  }
-  const changed = new Map();
-  for (const file of [...walk(docs), ...(pins.has(homepage) ? [homepage] : [])]) {
-    const text = fs.readFileSync(file, 'utf8');
-    let updated = text;
-    for (const [before, after] of pins.get(file) || []) {
-      updated = updated.replaceAll(before + previous + after, before + release + after);
-    }
-    changed.set(file, updated);
-  }
-
-  const old = new RegExp(`(?<![\\d.])${previous.replaceAll('.', '\\.')}(?!\\d)`);
-  const leftovers = [];
-  for (const [file, text] of changed) {
-    text.split('\n').forEach((line, i) => {
-      if (old.test(line) && !isHistory(line, previous)) {
-        leftovers.push(`${path.relative(root, file)}:${i + 1}: ${line}`);
-      }
-    });
-  }
-  if (leftovers.length > 0) {
-    throw new Error(`${previous} is still in places that are not known pins or history lines:\n${leftovers.join('\n')}`);
-  }
-
-  for (const [file, text] of changed) {
-    if (text !== fs.readFileSync(file, 'utf8')) {
-      fs.writeFileSync(file, text);
-    }
-  }
   const mapFile = path.join(root, 'versions-map');
   const lines = fs.readFileSync(mapFile, 'utf8').split('\n');
   fs.writeFileSync(
@@ -195,4 +234,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { bumpPatch, planPatches };
+module.exports = { bumpPatch, bumpPins, planPatches, readVersions, rewritePins, walk, HOMEPAGE };
