@@ -14,18 +14,23 @@
  * limitations under the License.
  */
 
-// Updates the docs of a documented minor version for a new ORAS CLI patch
-// release. The command reference is regenerated separately, with
-// tools/genclidoc/refresh.sh.
+// Updates the docs for a new ORAS CLI release: a patch of a documented minor
+// version, or a new minor version. The command reference is regenerated
+// separately, with tools/genclidoc/refresh.sh.
 //
 // Usage:
-//   node tools/bump-patch.js plan <tag>...  prints, as a JSON array, the newest
-//                                           new patch release of each documented
-//                                           minor version among the tags
-//   node tools/bump-patch.js <X.Y.Z>        updates versions-map and the pinned
-//                                           versions, and prints the previous
-//                                           patch, or an empty line when there
+//   node tools/bump-patch.js plan <tag>...  prints, as a JSON array, the releases
+//                                           among the tags that need a docs
+//                                           update: the newest release of the
+//                                           newest new minor version, and the
+//                                           newest new patch release of each
+//                                           documented minor
+//   node tools/bump-patch.js <X.Y.Z>        updates the docs for the release and
+//                                           prints the release the docs pinned
+//                                           before, or an empty line when there
 //                                           is nothing to do
+//   node tools/bump-patch.js mentions <version> <minor> <X.Y.Z>
+//                                           prints the lines olderMentions finds
 //
 // Run it from the repository root.
 
@@ -73,6 +78,21 @@ function isHistory(line, version) {
 
 const RELEASE = /^(\d+)\.(\d+)\.(\d+)$/;
 
+function minorOf(release) {
+  return release.split('.').slice(0, 2).join('.');
+}
+
+function compareMinors(a, b) {
+  const [aMajor, aMinor] = a.split('.').map(Number);
+  const [bMajor, bMinor] = b.split('.').map(Number);
+  return aMajor - bMajor || aMinor - bMinor;
+}
+
+// latestMinor is the newest documented minor version; previews don't count.
+function latestMinor(versions) {
+  return versions.find((version) => !version.endsWith('-preview'));
+}
+
 function readVersions(root) {
   const versions = JSON.parse(fs.readFileSync(path.join(root, 'versions.json'), 'utf8'));
   const map = new Map();
@@ -110,6 +130,20 @@ function planPatches(root, tags) {
   return planned;
 }
 
+// planReleases returns the newest release among tags of the newest minor
+// version that is newer than every documented one, followed by the result of
+// planPatches.
+function planReleases(root, tags) {
+  const { versions } = readVersions(root);
+  const latest = latestMinor(versions);
+  const newer = tags
+    .filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag))
+    .map((tag) => tag.slice(1))
+    .filter((release) => latest && compareMinors(minorOf(release), latest) > 0)
+    .sort((a, b) => compareMinors(minorOf(a), minorOf(b)) || patchOf(a) - patchOf(b));
+  return [...newer.slice(-1), ...planPatches(root, tags)];
+}
+
 function walk(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const file = path.join(directory, entry.name);
@@ -120,43 +154,31 @@ function walk(directory) {
   });
 }
 
-// bumpPatch updates the docs of minor version X.Y for release X.Y.Z and
-// returns the previous patch. It returns an empty string, and changes nothing,
-// when X.Y is not documented or already documents X.Y.Z or a newer patch. It
-// throws, before writing anything, when the previous patch is left anywhere
+function docsPins(docs) {
+  return (file) => PINS[path.relative(docs, file).split(path.sep).join('/')] || [];
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// rewritePins returns the text of each file with previous replaced by release
+// in the places pinsOf(file) lists, and with any prerelease of prereleasesOf,
+// when given. It writes nothing, and throws when previous is left anywhere
 // other than a history line.
-function bumpPatch(root, release) {
-  if (!RELEASE.test(release)) {
-    throw new Error(`unexpected release ${JSON.stringify(release)}`);
-  }
-  const version = release.split('.').slice(0, 2).join('.');
-  const { versions, map } = readVersions(root);
-  const previous = map.get(version);
-  if (!versions.includes(version) || !RELEASE.test(previous || '') || patchOf(previous) >= patchOf(release)) {
-    return '';
-  }
-
-  const docs = path.join(root, 'versioned_docs', `version-${version}`);
-  const pins = new Map(Object.entries(PINS).map(([file, list]) => [path.join(docs, file), list]));
-  // The homepage follows the latest release; preview versions don't count.
-  if (versions.find((v) => !v.endsWith('-preview')) === version) {
-    pins.set(path.join(root, HOMEPAGE), HOMEPAGE_PINS);
-  }
-
-  // Read and rewrite everything in memory first, so a failed check below
-  // leaves every file as it was.
-  const homepage = path.join(root, HOMEPAGE);
-  if (pins.has(homepage) && !fs.readFileSync(homepage, 'utf8').includes(`VERSION=\\"${previous}\\"`)) {
-    throw new Error(`${HOMEPAGE} does not install ${previous}, the version versions-map documents for ${version}`);
-  }
+function rewritePins(root, files, pinsOf, previous, release, prereleasesOf) {
+  const prerelease = prereleasesOf && `${escapeRegExp(prereleasesOf)}\\.\\d+-[0-9A-Za-z.]+`;
   const changed = new Map();
-  for (const file of [...walk(docs), ...(pins.has(homepage) ? [homepage] : [])]) {
-    const text = fs.readFileSync(file, 'utf8');
-    let updated = text;
-    for (const [before, after] of pins.get(file) || []) {
-      updated = updated.replaceAll(before + previous + after, before + release + after);
+  for (const file of files) {
+    let text = fs.readFileSync(file, 'utf8');
+    for (const [before, after] of pinsOf(file)) {
+      text = text.replaceAll(before + previous + after, before + release + after);
+      if (prerelease) {
+        const pin = new RegExp(`${escapeRegExp(before)}${prerelease}${escapeRegExp(after)}`, 'g');
+        text = text.replace(pin, () => before + release + after);
+      }
     }
-    changed.set(file, updated);
+    changed.set(file, text);
   }
 
   const old = new RegExp(`(?<![\\d.])${previous.replaceAll('.', '\\.')}(?!\\d)`);
@@ -171,12 +193,50 @@ function bumpPatch(root, release) {
   if (leftovers.length > 0) {
     throw new Error(`${previous} is still in places that are not known pins or history lines:\n${leftovers.join('\n')}`);
   }
+  return changed;
+}
 
+// rewriteHomepage returns the homepage text with the install snippet moved
+// from previous, the release the latest minor documents, to release.
+function rewriteHomepage(root, previous, release) {
+  const homepage = path.join(root, HOMEPAGE);
+  if (!fs.readFileSync(homepage, 'utf8').includes(`VERSION=\\"${previous}\\"`)) {
+    throw new Error(`${HOMEPAGE} does not install ${previous}, the version versions-map documents for the latest minor`);
+  }
+  return rewritePins(root, [homepage], () => HOMEPAGE_PINS, previous, release);
+}
+
+function writeChanged(changed) {
   for (const [file, text] of changed) {
-    if (text !== fs.readFileSync(file, 'utf8')) {
+    if (!fs.existsSync(file) || text !== fs.readFileSync(file, 'utf8')) {
       fs.writeFileSync(file, text);
     }
   }
+}
+
+// bumpPatch updates the docs of minor version X.Y for release X.Y.Z and
+// returns the previous patch. It returns an empty string, and changes nothing,
+// when X.Y is not documented or already documents X.Y.Z or a newer patch. It
+// throws, before writing anything, when the previous patch is left anywhere
+// other than a history line.
+function bumpPatch(root, release) {
+  if (!RELEASE.test(release)) {
+    throw new Error(`unexpected release ${JSON.stringify(release)}`);
+  }
+  const version = minorOf(release);
+  const { versions, map } = readVersions(root);
+  const previous = map.get(version);
+  if (!versions.includes(version) || !RELEASE.test(previous || '') || patchOf(previous) >= patchOf(release)) {
+    return '';
+  }
+
+  const docs = path.join(root, 'versioned_docs', `version-${version}`);
+  const changed = latestMinor(versions) === version ? rewriteHomepage(root, previous, release) : new Map();
+  for (const [file, text] of rewritePins(root, walk(docs), docsPins(docs), previous, release)) {
+    changed.set(file, text);
+  }
+
+  writeChanged(changed);
   const mapFile = path.join(root, 'versions-map');
   const lines = fs.readFileSync(mapFile, 'utf8').split('\n');
   fs.writeFileSync(
@@ -186,13 +246,120 @@ function bumpPatch(root, release) {
   return previous;
 }
 
+// addMinor adds the docs of minor version X.Y for release X.Y.Z, as the newest
+// version. It promotes X.Y-preview when there is one, and otherwise copies the
+// docs of the latest minor. It returns the release the source docs pinned, or
+// an empty string, changing nothing, when X.Y is not newer than every
+// documented minor. Like bumpPatch, it throws before writing anything when a
+// pinned version is left in an unexpected place, or the files it needs to
+// read or create are missing or already there.
+function addMinor(root, release) {
+  if (!RELEASE.test(release)) {
+    throw new Error(`unexpected release ${JSON.stringify(release)}`);
+  }
+  const version = minorOf(release);
+  const { versions, map } = readVersions(root);
+  const latest = latestMinor(versions);
+  if (!latest || compareMinors(version, latest) <= 0) {
+    return '';
+  }
+
+  const docsOf = (v) => path.join(root, 'versioned_docs', `version-${v}`);
+  const sidebarOf = (v) => path.join(root, 'versioned_sidebars', `version-${v}-sidebars.json`);
+  const preview = `${version}-preview`;
+  const stray = versions.find((v) => v !== preview && v.startsWith(`${version}.`) && v.endsWith('-preview'));
+  if (stray) {
+    throw new Error(`rename the preview ${stray} to ${preview} before adding ${version}`);
+  }
+  const from = versions.includes(preview) ? preview : latest;
+  const previous = map.get(from);
+  if (!previous) {
+    throw new Error(`${from} is missing from versions-map`);
+  }
+  for (const file of [docsOf(from), sidebarOf(from)]) {
+    if (!fs.existsSync(file)) {
+      throw new Error(`${path.relative(root, file)} is missing`);
+    }
+  }
+  for (const file of [docsOf(version), sidebarOf(version)]) {
+    if (fs.existsSync(file)) {
+      throw new Error(`${path.relative(root, file)} already exists`);
+    }
+  }
+  const homepage = rewriteHomepage(root, map.get(latest), release);
+  // A preview may pin a prerelease other than the one versions-map names.
+  const changed = rewritePins(root, walk(docsOf(from)), docsPins(docsOf(from)), previous, release, version);
+
+  if (from === preview) {
+    fs.renameSync(docsOf(preview), docsOf(version));
+    fs.renameSync(sidebarOf(preview), sidebarOf(version));
+  } else {
+    fs.cpSync(docsOf(latest), docsOf(version), { recursive: true });
+    fs.copyFileSync(sidebarOf(latest), sidebarOf(version));
+  }
+  writeChanged(
+    new Map([...changed].map(([file, text]) => [path.join(docsOf(version), path.relative(docsOf(from), file)), text])),
+  );
+  writeChanged(homepage);
+
+  const versionsFile = path.join(root, 'versions.json');
+  fs.writeFileSync(versionsFile, `${JSON.stringify([version, ...versions.filter((v) => v !== preview)], null, 2)}\n`);
+  const mapFile = path.join(root, 'versions-map');
+  const lines = fs.readFileSync(mapFile, 'utf8').split('\n');
+  if (from === preview) {
+    fs.writeFileSync(
+      mapFile,
+      lines.map((line) => (line.trim().split(/\s+/)[0] === preview ? `${version} ${release}` : line)).join('\n'),
+    );
+  } else {
+    // Appended, as the map lists versions oldest first.
+    lines.splice(lines[lines.length - 1] === '' ? lines.length - 1 : lines.length, 0, `${version} ${release}`);
+    fs.writeFileSync(mapFile, lines.join('\n'));
+  }
+  return previous;
+}
+
+// olderMentions lists the lines of version's docs, outside the command
+// reference, that name a release of minor other than release and are not
+// history lines. For a new minor version, copied from minor, it also lists
+// lines that name minor itself after "v" or "ORAS CLI ", such as
+// "experimental in ORAS CLI v1.4", history or not. None of these fail the
+// update. They are for a person to check, such as a pin that had already
+// fallen behind versions-map.
+function olderMentions(root, version, minor, release) {
+  const escaped = minor.replace('.', '\\.');
+  const full = new RegExp(`(?<![\\d.])${escaped}\\.\\d+(?:-[0-9A-Za-z.]+)?(?!\\d)`, 'g');
+  const bare = new RegExp(`(?:\\bv|ORAS CLI )${escaped}(?!\\.?\\d)`);
+  const lines = [];
+  for (const file of walk(path.join(root, 'versioned_docs', `version-${version}`))) {
+    fs.readFileSync(file, 'utf8')
+      .split('\n')
+      .forEach((line, i) => {
+        const stale = (line.match(full) || []).some((found) => found !== release && !isHistory(line, found));
+        if (stale || (minor !== version && bare.test(line))) {
+          lines.push(`${path.relative(root, file)}:${i + 1}: ${line}`);
+        }
+      });
+  }
+  return lines;
+}
+
 if (require.main === module) {
   const [command, ...rest] = process.argv.slice(2);
   if (command === 'plan') {
-    console.log(JSON.stringify(planPatches(process.cwd(), rest)));
-  } else {
+    console.log(JSON.stringify(planReleases(process.cwd(), rest)));
+  } else if (command === 'mentions') {
+    const [version, minor, release] = rest;
+    for (const line of olderMentions(process.cwd(), version, minor, release)) {
+      console.log(line);
+    }
+  } else if (!RELEASE.test(command || '')) {
+    throw new Error(`unexpected release ${JSON.stringify(command)}`);
+  } else if (readVersions(process.cwd()).versions.includes(minorOf(command))) {
     console.log(bumpPatch(process.cwd(), command));
+  } else {
+    console.log(addMinor(process.cwd(), command));
   }
 }
 
-module.exports = { bumpPatch, planPatches };
+module.exports = { addMinor, bumpPatch, olderMentions, planPatches, planReleases };

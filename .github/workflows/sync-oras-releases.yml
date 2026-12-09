@@ -25,7 +25,7 @@ on:
         type: boolean
         default: true
       release:
-        description: Update the docs for this ORAS CLI patch release (X.Y.Z) only, even if its PR is open
+        description: Update the docs for this ORAS CLI release (X.Y.Z) only, even if its PR is open
         type: string
         default: ''
 
@@ -138,7 +138,8 @@ jobs:
 
             Opened by `.github/workflows/sync-oras-releases.yml`.
 
-  # Finds the newest new patch release of each documented minor version.
+  # Finds the releases that need a docs update: the newest new minor version,
+  # and the newest new patch release of each documented minor version.
   plan-patches:
     if: github.repository_owner == 'oras-project' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -153,7 +154,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Find new patch releases
+      - name: Find new releases
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -163,7 +164,7 @@ jobs:
             # A rerun for one release, rebuilt even if its PR is open.
             releases=$(node tools/bump-patch.js plan "v${RELEASE}")
             if [[ "$releases" == "[]" ]]; then
-              echo "::error::${RELEASE} is not a new patch release of a documented minor version."
+              echo "::error::${RELEASE} is not a new minor version or a new patch of a documented one."
               exit 1
             fi
             echo "releases=${releases}" >> "$GITHUB_OUTPUT"
@@ -174,22 +175,28 @@ jobs:
             --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
           mapfile -t tags <<<"$out"
           planned=$(node tools/bump-patch.js plan "${tags[@]}")
+          prs=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --author app/oras-project-release-bot \
+            --limit 200 --json headRefName,title,isCrossRepository,mergeable)
           # A release whose PR is already open is left alone, so fixes pushed to
-          # that PR are kept. A newer patch of the same minor still replaces it,
-          # and so does a rebuild from main when the PR has a merge conflict, for
-          # example after another minor's PR changed versions-map. Only the
-          # release bot's own PRs in this repository count.
-          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --author app/oras-project-release-bot \
-            --limit 200 --json headRefName,title,isCrossRepository,mergeable \
-            --jq '.[] | select(.isCrossRepository == false and .mergeable != "CONFLICTING"
-              and (.headRefName | test("^automation/docs-[0-9.]+-patch$"))) | .title')
-          releases=$(jq -c --arg open "$open" \
-            '[.[] | select(. as $r | $open | split("\n") | any(endswith(" v" + $r)) | not)]' <<<"$planned")
+          # that PR are kept. Only the release bot's own PRs in this repository
+          # count. A newer patch of the same minor still replaces a patch PR, and
+          # so does a rebuild from main when it has a merge conflict, for example
+          # after another PR changed versions-map. A new minor's PR, where people
+          # add pages and the blog post, is never rebuilt, and no newer minor is
+          # planned until it merges.
+          open=$(jq -r '.[] | select(.isCrossRepository == false and
+            ((.headRefName | test("^automation/docs-[0-9.]+$")) or
+             ((.headRefName | test("^automation/docs-[0-9.]+-patch$")) and .mergeable != "CONFLICTING"))) | .title' <<<"$prs")
+          minor_open=$(jq '[.[] | select(.isCrossRepository == false and
+            (.headRefName | test("^automation/docs-[0-9.]+$")))] | length' <<<"$prs")
+          releases=$(jq -c --arg open "$open" --argjson minor_open "$minor_open" --slurpfile versions versions.json '
+            [.[] | select(. as $r | $open | split("\n") | any(endswith(" v" + $r)) | not)
+                 | select($minor_open == 0 or ((split(".")[0:2] | join(".")) as $m | $versions[0] | index($m)) != null)]' <<<"$planned")
           echo "releases=${releases}" >> "$GITHUB_OUTPUT"
-          echo "New patch releases: ${releases}"
+          echo "New releases: ${releases}"
 
-  # Updates the docs for each new patch release and checks that the site still
-  # builds with no broken links. The build runs npm packages, so this job has
+  # Updates the docs for each new release and checks that the site still builds
+  # with no broken links. The build runs npm packages, so this job has
   # no secrets and hands nothing to open-patch-prs.
   patch-docs:
     needs: plan-patches
@@ -270,14 +277,26 @@ jobs:
         env:
           RELEASE: ${{ matrix.release }}
         run: |
-          previous=$(node tools/bump-patch.js "$RELEASE")
           minor="${RELEASE%.*}"
           commands="versioned_docs/version-${minor}/commands"
-          git add -A -- versions-map "versioned_docs/version-${minor}" src/components/ORAS_CLI/index.jsx
+          work=$(mktemp -d)
+          # The command pages to compare the new ones with: this minor's for a
+          # patch, and for a new minor, those of its preview or the latest minor.
+          latest=$(jq -r 'map(select(endswith("-preview") | not))[0]' versions.json)
+          if jq -e --arg v "$minor" 'index($v)' versions.json >/dev/null; then
+            kind="patch"
+            source="$minor"
+          else
+            kind="minor"
+            source=$(jq -r --arg p "${minor}-preview" --arg l "$latest" 'if index($p) then $p else $l end' versions.json)
+          fi
+          cp -R "versioned_docs/version-${source}/commands" "$work/old"
+
+          previous=$(node tools/bump-patch.js "$RELEASE")
+          git add -A -- versions.json versions-map versioned_docs versioned_sidebars src/components/ORAS_CLI/index.jsx
 
           # The container gets a read-only copy of only its inputs and an empty
           # output directory, never this checkout or its .git.
-          work=$(mktemp -d)
           mkdir -p "$work/in/tools/genclidoc" "$work/in/${commands}" "$work/out"
           cp versions.json versions-map "$work/in/"
           cp tools/genclidoc/refresh.sh tools/genclidoc/*.go "$work/in/tools/genclidoc/"
@@ -297,42 +316,98 @@ jobs:
           find "$commands" -maxdepth 1 -name '*.mdx' -delete
           cp "$work"/out/*.mdx "$commands/"
           git add -A -- "$commands"
-          echo "minor=${minor}" >> "$GITHUB_OUTPUT"
+
+          if [[ "$kind" == minor ]]; then
+            echo "branch=automation/docs-${minor}" >> "$GITHUB_OUTPUT"
+            echo "title=docs: add ORAS CLI ${minor} docs for v${RELEASE}" >> "$GITHUB_OUTPUT"
+          else
+            echo "branch=automation/docs-${minor}-patch" >> "$GITHUB_OUTPUT"
+            echo "title=docs: update ${minor} docs for ORAS CLI v${RELEASE}" >> "$GITHUB_OUTPUT"
+          fi
 
           {
-            echo "Updates the ${minor} docs for ORAS CLI v${RELEASE} (from v${previous})."
-            echo
-            echo "- \`versions-map\`: ${minor} → ${RELEASE}"
-            echo "- Pinned versions in \`versioned_docs/version-${minor}/\` bumped by \`tools/bump-patch.js\`"
+            if [[ "$kind" == minor ]]; then
+              echo "Adds the ${minor} docs for ORAS CLI v${RELEASE}."
+              echo
+              echo "- \`versions.json\` and \`versions-map\`: ${minor} added, as ${RELEASE}"
+              if [[ "$source" == *-preview ]]; then
+                echo "- \`version-${source}\` and its sidebar promoted to \`version-${minor}\`"
+              else
+                echo "- \`version-${minor}\` and its sidebar copied from \`version-${source}\`"
+              fi
+              echo "- Pinned versions bumped from ${previous} by \`tools/bump-patch.js\`, and the homepage install snippet updated"
+            else
+              echo "Updates the ${minor} docs for ORAS CLI v${RELEASE} (from v${previous})."
+              echo
+              echo "- \`versions-map\`: ${minor} → ${RELEASE}"
+              echo "- Pinned versions in \`versioned_docs/version-${minor}/\` bumped by \`tools/bump-patch.js\`"
+            fi
             echo "- Command reference regenerated with \`tools/genclidoc/refresh.sh ${minor}\`"
             echo
-            echo "### Command reference changes"
+            echo "### Command reference changes since ${source}"
             echo
-            added=$(git diff --cached --name-only --diff-filter=A -- "$commands")
-            removed=$(git diff --cached --name-only --diff-filter=D -- "$commands")
-            changed=$(git diff --cached --name-only --diff-filter=M -- "$commands")
-            [[ -z "$added$removed$changed" ]] && echo "None."
-            for page in $added; do echo "- Added \`$(basename "$page" .mdx)\`"; done
-            for page in $removed; do echo "- Removed \`$(basename "$page" .mdx)\`"; done
-            for page in $changed; do
-              flags=$(git diff --cached -U0 -- "$page" | grep -E '^[-+] +(-[A-Za-z], )?--' || true)
-              if [[ -n "$flags" ]]; then
-                echo "- Flags in \`$(basename "$page" .mdx)\`:"
-                echo '  ```diff'
-                echo "  ${flags//$'\n'/$'\n'  }"
-                echo '  ```'
-              else
-                echo "- Text changed in \`$(basename "$page" .mdx)\`"
-              fi
-            done
+            pages() { find "$1" -maxdepth 1 -name '*.mdx' -exec basename {} .mdx \; | sort; }
+            {
+              for page in $(comm -13 <(pages "$work/old") <(pages "$commands")); do echo "- Added \`${page}\`"; done
+              for page in $(comm -23 <(pages "$work/old") <(pages "$commands")); do echo "- Removed \`${page}\`"; done
+              for page in $(comm -12 <(pages "$work/old") <(pages "$commands")); do
+                diff -q "$work/old/${page}.mdx" "${commands}/${page}.mdx" >/dev/null && continue
+                flags=$(diff -U0 "$work/old/${page}.mdx" "${commands}/${page}.mdx" | grep -E '^[-+] +(-[A-Za-z], )?--' || true)
+                if [[ -n "$flags" ]]; then
+                  echo "- Flags in \`${page}\`:"
+                  echo '  ```diff'
+                  echo "  ${flags//$'\n'/$'\n'  }"
+                  echo '  ```'
+                else
+                  echo "- Text changed in \`${page}\`"
+                fi
+              done
+            } > "$work/changes.md"
+            if [[ ! -s "$work/changes.md" ]]; then
+              echo "None."
+            elif (( $(wc -c < "$work/changes.md") > 40000 )); then
+              # A PR body holds at most 65536 characters.
+              grep -E '^- ' "$work/changes.md" | sed 's/:$//'
+            else
+              cat "$work/changes.md"
+            fi
             echo
             echo "### Still needs a person"
             echo
             echo "- the sample \`oras version\` output (Git commit, Go version) and the \"Go X or later\" line in \`installation.mdx\`"
             echo "- the \`gpg --verify\` signature time and the \`gh attestation verify\` digest in \`how_to_guides/verifying_binaries.mdx\`"
             echo "- that WinGet and setup-oras already offer v${RELEASE}"
+            if [[ "$kind" == minor ]]; then
+              echo "- pages about features that are new in ${minor}, or no longer experimental"
+              echo "- the release blog post"
+            fi
+            # A promoted preview was usually copied from the latest minor, so
+            # check for that minor too.
+            mentions=$( {
+              node tools/bump-patch.js mentions "$minor" "${source%-preview}" "$RELEASE"
+              if [[ "$source" == *-preview ]]; then
+                node tools/bump-patch.js mentions "$minor" "$latest" "$RELEASE"
+              fi
+            } | sort -u)
+            if [[ -n "$mentions" ]]; then
+              echo
+              echo "These lines still name an older release and may need an update:"
+              echo
+              echo '```'
+              # A PR body holds at most 65536 characters.
+              head -n 100 <<<"$mentions"
+              echo '```'
+              total=$(wc -l <<<"$mentions")
+              if (( total > 100 )); then
+                echo "And $((total - 100)) more lines."
+              fi
+            fi
             echo
-            echo "Push those fixes to this PR. The daily run leaves it alone until a newer ${minor} patch is released or it has a merge conflict; either rebuilds it from main and drops pushed commits. If this PR is closed without merging, the next run opens it again."
+            if [[ "$kind" == minor ]]; then
+              echo "The daily run leaves this PR alone, even when it has a merge conflict, so resolve conflicts here. Once it merges, the next run opens a PR that retires the oldest version if more than three are listed."
+            else
+              echo "Push those fixes to this PR. The daily run leaves it alone until a newer ${minor} patch is released or it has a merge conflict; either rebuilds it from main and drops pushed commits. If this PR is closed without merging, the next run opens it again."
+            fi
             echo
             echo "Opened by \`.github/workflows/sync-oras-releases.yml\`."
           } > "${RUNNER_TEMP}/body.md"
@@ -355,15 +430,17 @@ jobs:
           base: main
           # One branch per minor version, so a newer patch updates the open PR
           # instead of opening a second one.
-          branch: automation/docs-${{ steps.update.outputs.minor }}-patch
+          branch: ${{ steps.update.outputs.branch }}
           add-paths: |
+            versions.json
             versions-map
             versioned_docs
+            versioned_sidebars
             src/components/ORAS_CLI/index.jsx
-          commit-message: 'docs: update ${{ steps.update.outputs.minor }} docs for ORAS CLI v${{ matrix.release }}'
+          commit-message: ${{ steps.update.outputs.title }}
           author: oras-project-release-bot[bot] <362079208+oras-project-release-bot[bot]@users.noreply.github.com>
           committer: oras-project-release-bot[bot] <362079208+oras-project-release-bot[bot]@users.noreply.github.com>
           sign-commits: true
           signoff: true
-          title: 'docs: update ${{ steps.update.outputs.minor }} docs for ORAS CLI v${{ matrix.release }}'
+          title: ${{ steps.update.outputs.title }}
           body-path: ${{ runner.temp }}/body.md
