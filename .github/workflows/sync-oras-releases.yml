@@ -561,14 +561,19 @@ jobs:
             echo
             echo "### Command reference changes"
             echo
-            added=$(git diff --cached --name-only --diff-filter=A -- "$commands")
-            removed=$(git diff --cached --name-only --diff-filter=D -- "$commands")
-            changed=$(git diff --cached --name-only --diff-filter=M -- "$commands")
+            # Compare with the pages copied from ${copied_from}. Against HEAD,
+            # every page of the new version would count as added.
+            src="${RUNNER_TEMP}/source-commands"
+            mkdir -p "$src"
+            git archive HEAD "versioned_docs/version-${copied_from}/commands" | tar -x -C "$src" --strip-components=3
+            added=$(comm -13 <(ls "$src") <(ls "$commands"))
+            removed=$(comm -23 <(ls "$src") <(ls "$commands"))
+            changed=$(comm -12 <(ls "$src") <(ls "$commands") | while read -r page; do cmp -s "$src/$page" "$commands/$page" || echo "$page"; done)
             [[ -z "$added$removed$changed" ]] && echo "None."
             for page in $added; do echo "- Added \`$(basename "$page" .mdx)\`"; done
             for page in $removed; do echo "- Removed \`$(basename "$page" .mdx)\`"; done
             for page in $changed; do
-              flags=$(git diff --cached -U0 -- "$page" | grep -E '^[-+] +(-[A-Za-z], )?--' || true)
+              flags=$(git diff --no-index -U0 -- "$src/$page" "$commands/$page" | grep -E '^[-+] +(-[A-Za-z], )?--' || true)
               if [[ -n "$flags" ]]; then
                 echo "- Flags in \`$(basename "$page" .mdx)\`:"
                 echo '  ```diff'
