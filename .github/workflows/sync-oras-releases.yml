@@ -406,17 +406,20 @@ jobs:
             --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
           mapfile -t tags <<<"$out"
           planned=$(node tools/add-minor.js plan "${tags[@]}")
-          # A release whose PR is already open is left alone, so fixes pushed to
-          # that PR are kept. A rebuild from main still happens when the PR has
-          # a merge conflict, for example after a patch PR changed versions-map.
+          # One minor at a time: while any minor PR from the release bot is open,
+          # no other minor is planned, so the next minor copies its merged docs
+          # and a minor is never skipped. Close an unwanted minor PR to move on.
+          # That minor's own PR is left alone, so fixes pushed to it are kept,
+          # unless it has a merge conflict, which rebuilds it from main.
           # Only the release bot's own PRs in this repository count. The branch
           # is automation/docs-X.Y, which does not match the patch PRs.
           open=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --author app/oras-project-release-bot \
             --limit 200 --json headRefName,isCrossRepository,mergeable \
-            --jq '.[] | select(.isCrossRepository == false and .mergeable != "CONFLICTING"
-              and (.headRefName | test("^automation/docs-[0-9]+[.][0-9]+$"))) | .headRefName')
-          releases=$(jq -c --arg open "$open" \
-            '[.[] | select(. as $r | ($r | split(".")[0:2] | join(".")) as $minor | $open | split("\n") | index("automation/docs-" + $minor) | not)]' <<<"$planned")
+            --jq '[.[] | select(.isCrossRepository == false
+              and (.headRefName | test("^automation/docs-[0-9]+[.][0-9]+$"))) | {headRefName, mergeable}]')
+          releases=$(jq -c --argjson open "$open" \
+            '[.[] | ("automation/docs-" + (split(".")[0:2] | join("."))) as $branch
+              | select(all($open[]; .headRefName == $branch and .mergeable == "CONFLICTING"))]' <<<"$planned")
           echo "releases=${releases}" >> "$GITHUB_OUTPUT"
           echo "New minor release: ${releases}"
 
