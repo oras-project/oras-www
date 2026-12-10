@@ -1,10 +1,8 @@
 {
   "name": "oras-www",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
-  "containerEnv": {
-    "NODE_OPTIONS": "--dns-result-order=ipv4first"
-  },
   "postCreateCommand": "npm ci",
+  "postAttachCommand": "npm start -- --host 0.0.0.0",
   "forwardPorts": [3000],
   "portsAttributes": {
     "3000": {
