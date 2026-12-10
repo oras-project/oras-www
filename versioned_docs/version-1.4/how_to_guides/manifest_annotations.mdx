@@ -125,3 +125,8 @@ Expected Output:
   }
 }
 ```
+
+## Reproducible Pushes
+
+`oras push` and `oras attach` set the `org.opencontainers.image.created` annotation to the current time, so pushing the same content twice produces different digests.
+To get the same digest every time, see [Reproducible Push and Attach](./reproducible_push.mdx).
