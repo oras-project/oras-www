@@ -1,0 +1,13 @@
+{
+  "name": "oras-www",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "postCreateCommand": "npm ci",
+  "postAttachCommand": "npm start -- --host 0.0.0.0",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Docusaurus",
+      "onAutoForward": "openPreview"
+    }
+  }
+}
