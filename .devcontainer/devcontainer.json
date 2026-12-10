@@ -1,0 +1,15 @@
+{
+  "name": "oras-www",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "containerEnv": {
+    "NODE_OPTIONS": "--dns-result-order=ipv4first"
+  },
+  "postCreateCommand": "npm ci",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Docusaurus",
+      "onAutoForward": "openPreview"
+    }
+  }
+}
