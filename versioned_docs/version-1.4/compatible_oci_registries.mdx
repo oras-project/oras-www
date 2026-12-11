@@ -27,6 +27,7 @@ We're happy to promote all usage, as well as provide feedback.*
 - [DigitalOcean Container Registry](#digitalocean-container-registry-docr)
 - [summ](#summ)
 - [Hippius Hub](#hippius-hub)
+- [Hugging Face container registry](#hugging-face-container-registry)
 
 ### CNCF Distribution
 
@@ -461,6 +462,29 @@ Hippius Hub is a hosted OCI registry at `registry.hippius.com`. Repositories liv
 
   ```shell
   oras pull registry.hippius.com/${NAMESPACE}/hello-artifact:v1
+  ```
+
+### [Hugging Face container registry](https://huggingface.co/docs/hub/containers)
+
+The Hugging Face container registry is a hosted OCI registry at `cr.hf.co`. Repositories are named `cr.hf.co/<namespace>/<name>` in lowercase, and have to be [created](https://huggingface.co/docs/hub/containers) on the Hub before the first push. It supports the referrers API, so `oras attach` and `oras discover` work against it. Blobs can't be deleted on their own: delete the manifest, and blobs nothing references any more are garbage collected.
+
+- Authenticating with the Hugging Face container registry using your Hugging Face username and a [User Access Token](https://huggingface.co/settings/tokens) (`read` to pull, `write` to push)
+
+  ```shell
+  echo $HF_TOKEN | oras login cr.hf.co -u $HF_USERNAME --password-stdin
+  ```
+
+- Pushing artifacts to the Hugging Face container registry
+
+  ```shell
+  oras push cr.hf.co/${NAMESPACE}/hello-artifact:v1 \
+    artifact.txt:text/plain
+  ```
+
+- Pulling artifacts from the Hugging Face container registry. Public repositories can be pulled without logging in.
+
+  ```shell
+  oras pull cr.hf.co/${NAMESPACE}/hello-artifact:v1
   ```
 
 [artifacts]:            https://github.com/opencontainers/artifacts
