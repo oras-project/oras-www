@@ -205,6 +205,13 @@ const registries = [
         description: "Managed private registry for OCI artifacts, built on the CNCF Harbor open source project and powered by OVHcloud, giving users access to all Harbor features for security, compliance and automation.",
         link: "https://www.ovhcloud.com/en/public-cloud/managed-private-registry/",
     },
+    {
+        title: "Hugging Face Container Registry",
+        light: "img/adopters/huggingface.svg",
+        dark: "img/adopters/huggingface.svg",
+        description: "Hosted OCI registry at cr.hf.co for container images and artifacts, with support for the referrers API.",
+        link: "https://huggingface.co/docs/hub/containers",
+    },
 ];
 
 export default { projects, registries };
