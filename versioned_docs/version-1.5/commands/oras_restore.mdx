@@ -1,0 +1,101 @@
+---
+title: oras restore
+sidebar_position: 280
+warning: Do NOT modify this generated file
+---
+
+# oras restore
+
+[Experimental] Restore artifacts to a registry from an OCI image layout
+
+## Synopsis
+
+[Experimental] Restore artifacts to a registry from an OCI image layout, which can be either a directory or a tar archive.
+
+Each artifact is restored to \<registry\>[/\<namespace\>]/\<repository\>, where \<repository\> is the repository path
+recorded in the backup. The source registry is dropped unless --preserve-source-registry is used.
+Backups created by earlier versions record only tags, so they are restored to the given \<registry\>/\<repository\>.
+
+All artifacts in the backup are restored unless --include is used. Each --include pattern
+[\<registry\>/]\<repository\>[:\<tag\>] selects the artifacts whose source reference matches it, where '*' matches
+any sequence of characters within the repository or the tag.
+
+Entries stored with the OCI referrers tag schema are referrer lists, not tags. They are not restored as tags, and each repository receives only the referrers named by its own lists.
+
+```
+oras restore [flags] --input <path> <registry>[/<namespace>]
+```
+
+## Examples
+
+```
+  # Restore all tagged artifacts from a tar archive
+  oras restore --input hello.tar localhost:5000
+
+  # Restore all tagged artifacts from a directory under a namespace
+  oras restore --input hello localhost:5000/backup
+
+  # Perform a dry run without actually uploading artifacts
+  oras restore --input hello --dry-run localhost:5000
+
+  # Restore only some repositories and tags
+  oras restore --input hello --include library/alpine --include library/busybox:1.36.1 localhost:5000
+
+  # Restore every repository from one source registry
+  oras restore --input hello --include "registry.lan:5000/*" localhost:5000
+
+  # Keep the source registry in the target repository path, e.g. restore localhost:5001/app to localhost:5000/localhost_5001/app
+  oras restore --input hello --preserve-source-registry localhost:5000
+
+  # Exclude referrers when restoring artifacts
+  oras restore --input hello --exclude-referrers localhost:5000
+
+  # Use Referrers API for discovering referrers
+  oras restore --input hello --distribution-spec v1.1-referrers-api localhost:5000
+
+  # Use Referrers Tag Schema for discovering referrers
+  oras restore --input hello --distribution-spec v1.1-referrers-tag localhost:5000
+
+  # Restore to an insecure registry
+  oras restore --input hello --insecure localhost:5000
+
+  # Restore to a plain HTTP registry (no TLS)
+  oras restore --input hello --plain-http localhost:5000
+
+  # Set custom concurrency level
+  oras restore --input hello --concurrency 6 localhost:5000
+```
+
+## Options
+
+```
+      --ca-file string                             server certificate authority file for the remote registry
+      --cert-file string                           client certificate file for the remote registry
+      --concurrency int                            concurrency level (default 5)
+  -d, --debug[=true|false]                         output debug logs (implies --no-tty)
+      --distribution-spec string                   [Preview] set OCI distribution spec version and API option for target. Options: v1.1-referrers-tag, v1.1-referrers-api (default "unknown")
+      --dry-run[=true|false]                       simulate the restore process without actually uploading any artifacts
+      --exclude-referrers[=true|false]             restore artifacts excluding their referrers
+  -H, --header stringArray                         add custom headers to requests
+  -h, --help[=true|false]                          help for restore
+      --identity-token string                      registry identity token
+      --identity-token-stdin[=true|false]          read identity token from stdin
+      --include pattern                            restore only the artifacts whose source reference matches the pattern [<registry>/]<repository>[:<tag>], where '*' matches any characters; repeatable
+      --input string                               path to the OCI layout, either a tar archive (*.tar) or a directory
+      --insecure[=true|false]                      allow connections to SSL registry without certs
+      --key-file string                            client private key file for the remote registry
+      --no-tty[=true|false]                        [Preview] disable progress bars
+  -p, --password string                            registry password or identity token
+      --password-stdin[=true|false]                read password from stdin
+      --plain-http[=true|false]                    allow insecure connections to registry without SSL check
+      --preserve-source-registry[=true|false]      keep the source registry as the first path component of each target repository, lowercased and with ':' replaced by '_' (e.g. localhost_5000)
+      --registry-config path                       path of the authentication file for registry
+      --resolve host:port:address[:address_port]   customized DNS for registry, formatted in host:port:address[:address_port], with an IPv6 address in brackets
+      --tls-key-exchange strings                   TLS key exchanges to offer to the registry, e.g. mlkem1024,secp384r1mlkem1024; Go chooses the preference order among them, not the order given here; default: Go's defaults, which prefer hybrid post-quantum key exchanges
+  -u, --username string                            registry username
+```
+
+## SEE ALSO
+
+* [oras](./use_oras_cli)
+

@@ -1,0 +1,143 @@
+---
+title: oras push
+sidebar_position: 240
+warning: Do NOT modify this generated file
+---
+
+# oras push
+
+Push files to a registry or an OCI image layout
+
+## Synopsis
+
+Push files to a registry or an OCI image layout
+
+```
+oras push [flags] <name>[:<tag>[,<tag>][...]] <file>[:<type>] [...]
+```
+
+## Examples
+
+```
+  # Push file "hi.txt" with media type "application/vnd.oci.image.layer.v1.tar" (default)
+  oras push localhost:5000/hello:v1 hi.txt
+
+  # Push file "hi.txt" and export the pushed manifest to a specified path
+  oras push --export-manifest manifest.json localhost:5000/hello:v1 hi.txt
+
+  # Push file "hi.txt" with the custom media type "application/vnd.me.hi"
+  oras push localhost:5000/hello:v1 hi.txt:application/vnd.me.hi
+
+  # Push multiple files with different media types
+  oras push localhost:5000/hello:v1 hi.txt:application/vnd.me.hi bye.txt:application/vnd.me.bye
+
+  # Push file with colon in name "hi:txt" with the default media type
+  oras push localhost:5000/hello:v1 hi:txt:
+
+  # Push file "hi.txt" with artifact type "application/vnd.example+type"
+  oras push --artifact-type application/vnd.example+type localhost:5000/hello:v1 hi.txt
+
+  # Push file "hi.txt" with config type "application/vnd.me.config"
+  oras push --image-spec v1.0 --artifact-type application/vnd.me.config localhost:5000/hello:v1 hi.txt
+
+  # Push file "hi.txt" with the custom manifest config "config.json" of the custom media type "application/vnd.me.config"
+  oras push --config config.json:application/vnd.me.config localhost:5000/hello:v1 hi.txt
+
+  # [Experimental] Push file "hi.txt" and format output in JSON
+  oras push localhost:5000/hello:v1 hi.txt --format json
+
+  # [Experimental] Push file "hi.txt" and format output with Go template
+  oras push localhost:5000/hello:v1 hi.txt --format go-template="{{.digest}}"
+
+  # Push file to the insecure registry
+  oras push --insecure localhost:5000/hello:v1 hi.txt
+
+  # Push file to the HTTP registry
+  oras push --plain-http localhost:5000/hello:v1 hi.txt
+
+  # Push repository with manifest annotations
+  oras push --annotation "key=val" localhost:5000/hello:v1
+
+  # Push repository with manifest annotation file
+  oras push --annotation-file annotation.json localhost:5000/hello:v1
+
+  # [Experimental] Push artifact to repository with platform
+  oras push --artifact-platform linux/arm/v5 localhost:5000/hello:v1
+
+  # Push file "hi.txt" with multiple tags
+  oras push localhost:5000/hello:tag1,tag2,tag3 hi.txt
+
+  # Push file "hi.txt" with multiple tags and concurrency level tuned
+  oras push --concurrency 6 localhost:5000/hello:tag1,tag2,tag3 hi.txt
+
+  # Push file "hi.txt" into an OCI image layout folder 'layout-dir' with tag 'test'
+  oras push --oci-layout layout-dir:test hi.txt
+
+  # Push file "hi.txt" into an OCI image layout folder 'layout-dir' with tag 'example.com:test'
+  oras push example.com:test hi.txt --oci-layout-path layout-dir
+
+  # Push file "hi.txt" reproducibly with SOURCE_DATE_EPOCH
+  SOURCE_DATE_EPOCH=1700000000 oras push localhost:5000/hello:v1 hi.txt
+
+  # [Experimental] Push a directory recursively with hierarchical manifests
+  oras push --recursive localhost:5000/hello:v1 ./mydir
+
+  # [Experimental] Push a directory recursively with custom max blobs per manifest
+  oras push --recursive --max-blobs-per-manifest 500 localhost:5000/hello:v1 ./mydir
+
+  # Push content streamed from stdin (up to 4 GiB) with name "data.json" and custom media type
+  cat data.json | oras push localhost:5000/hello:v1 - --stdin-name data.json --stdin-media-type application/json
+
+  # Push content streamed from stdin alongside local files
+  tar -cz dir | oras push localhost:5000/hello:v1 - --stdin-name dir.tar.gz hi.txt
+```
+
+## Options
+
+```
+  -a, --annotation stringArray                               manifest annotations
+      --annotation-file string                               path of the annotation file
+      --artifact-platform os[/arch][/variant][:os_version]   [Experimental] set artifact platform in the form of os[/arch][/variant][:os_version]
+      --artifact-type string                                 artifact type
+      --ca-file string                                       server certificate authority file for the remote registry
+      --cert-file string                                     client certificate file for the remote registry
+      --concurrency int                                      concurrency level (default 5)
+      --config path                                          path of image config file
+  -d, --debug[=true|false]                                   output debug logs (implies --no-tty)
+      --disable-path-validation[=true|false]                 skip path validation
+      --export-manifest path                                 path of the pushed manifest
+      --follow-symlinks[=true|false]                         [Experimental] follow symbolic links when pushing recursively
+      --force[=true|false]                                   force a deep traversal of the destination graph before tagging the root; useful when the destination is partially populated (e.g. by a registry cache)
+      --format string                                        [Experimental] format output using a custom template:
+                                                             'json':         Print in JSON format
+                                                             'go-template':  Print output using the given Go template
+                                                             'text':         Print in text format (default "text")
+  -H, --header stringArray                                   add custom headers to requests
+  -h, --help[=true|false]                                    help for push
+      --identity-token string                                registry identity token
+      --identity-token-stdin[=true|false]                    read identity token from stdin
+      --image-spec string                                    [Preview] specify manifest type for building artifact. Options: v1.1, v1.0 (default v1.1, overridden to v1.0 if --config is used without --artifact-type)
+      --insecure[=true|false]                                allow connections to SSL registry without certs
+      --key-file string                                      client private key file for the remote registry
+      --max-blobs-per-manifest int                           [Experimental] maximum number of blobs per manifest (used with --recursive) (default 1000)
+      --no-tty[=true|false]                                  [Preview] disable progress bars
+      --oci-layout[=true|false]                              set target as an OCI image layout
+      --oci-layout-path string                               [Experimental] set the path for the OCI image layout target
+  -p, --password string                                      registry password or identity token
+      --password-stdin[=true|false]                          read password from stdin
+      --plain-http[=true|false]                              allow insecure connections to registry without SSL check
+      --preserve-empty-dirs[=true|false]                     [Experimental] preserve empty directories when pushing recursively
+      --recursive[=true|false]                               [Experimental] recursively push directory contents as hierarchical OCI artifacts
+      --registry-config path                                 path of the authentication file for registry
+      --resolve host:port:address[:address_port]             customized DNS for registry, formatted in host:port:address[:address_port], with an IPv6 address in brackets
+      --stdin-media-type string                              media type for content read from stdin ("-") (default "application/vnd.oci.image.layer.v1.tar")
+      --stdin-name string                                    name (org.opencontainers.image.title) for content read from stdin ("-")
+      --template string                                      [Experimental] template string used to format output
+      --tls-key-exchange strings                             TLS key exchanges to offer to the registry, e.g. mlkem1024,secp384r1mlkem1024; Go chooses the preference order among them, not the order given here; default: Go's defaults, which prefer hybrid post-quantum key exchanges
+  -u, --username string                                      registry username
+```
+
+## SEE ALSO
+
+* [oras](./use_oras_cli)
+
