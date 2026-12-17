@@ -1,0 +1,103 @@
+---
+title: oras pull
+sidebar_position: 230
+warning: Do NOT modify this generated file
+---
+
+# oras pull
+
+Pull files from a registry or an OCI image layout
+
+## Synopsis
+
+Pull files from a registry or an OCI image layout
+
+```
+oras pull [flags] <name>{:<tag>|@<digest>}
+```
+
+## Examples
+
+```
+  # Pull artifact files from a registry
+  oras pull localhost:5000/hello:v1
+
+  # Recursively pull all files from a registry, including subjects of hello:v1
+  oras pull --include-subject localhost:5000/hello:v1
+
+  # Pull files from an insecure registry
+  oras pull --insecure localhost:5000/hello:v1
+
+  # Pull files from the HTTP registry
+  oras pull --plain-http localhost:5000/hello:v1
+
+  # Pull files from a registry with local cache
+  export ORAS_CACHE=~/.oras/cache
+  oras pull localhost:5000/hello:v1
+
+  # Pull files from a registry with certain platform
+  oras pull --platform linux/arm/v5 localhost:5000/hello:v1
+
+  # Pull all files with concurrency level tuned
+  oras pull --concurrency 6 localhost:5000/hello:v1
+
+  # Pull files, limiting each unpacked layer to 10 GiB
+  oras pull --max-unpack-size 10GiB localhost:5000/hello:v1
+
+  # [Experimental] Pull files and format output in JSON
+  oras pull localhost:5000/hello:v1 --format json
+
+  # [Experimental] Pull files and format output with Go template
+  oras pull localhost:5000/hello:v1 --format go-template="{{.reference}}"
+
+  # Pull artifact files from an OCI image layout folder 'layout-dir'
+  oras pull --oci-layout layout-dir:v1
+
+  # Pull artifact files from an OCI layout archive 'layout.tar'
+  oras pull --oci-layout layout.tar:v1
+
+  # Pull artifact files tagged 'example.com:v1' from an OCI image layout folder 'layout-dir'
+  oras pull example.com:v1 --oci-layout-path layout-dir
+```
+
+## Options
+
+```
+  -T, --allow-path-traversal[=true|false]           allow storing files out of the output directory
+      --ca-file string                              server certificate authority file for the remote registry
+      --cert-file string                            client certificate file for the remote registry
+      --concurrency int                             concurrency level (default 8)
+      --config string                               output manifest config file
+  -d, --debug[=true|false]                          output debug logs (implies --no-tty)
+      --format string                               [Experimental] format output using a custom template:
+                                                    'json':         Print in JSON format
+                                                    'go-template':  Print output using the given Go template
+                                                    'text':         Print in text format (default "text")
+  -H, --header stringArray                          add custom headers to requests
+  -h, --help[=true|false]                           help for pull
+      --identity-token string                       registry identity token
+      --identity-token-stdin[=true|false]           read identity token from stdin
+      --include-subject[=true|false]                recursively pull the subject of artifacts
+      --insecure[=true|false]                       allow connections to SSL registry without certs
+  -k, --keep-old-files[=true|false]                 do not replace existing files when pulling, treat them as errors
+      --key-file string                             client private key file for the remote registry
+      --max-unpack-size string                      maximum size of each unpacked layer, as bytes or with a B, KiB, MiB, GiB, or TiB suffix (for example 10GiB); 0 means no limit (default "0")
+      --no-tty[=true|false]                         [Preview] disable progress bars
+      --oci-layout[=true|false]                     set target as an OCI image layout
+      --oci-layout-path string                      [Experimental] set the path for the OCI image layout target
+  -o, --output string                               output directory (default ".")
+  -p, --password string                             registry password or identity token
+      --password-stdin[=true|false]                 read password from stdin
+      --plain-http[=true|false]                     allow insecure connections to registry without SSL check
+      --platform os[/arch][/variant][:os_version]   request platform in the form of os[/arch][/variant][:os_version]
+      --registry-config path                        path of the authentication file for registry
+      --resolve host:port:address[:address_port]    customized DNS for registry, formatted in host:port:address[:address_port], with an IPv6 address in brackets
+      --template string                             [Experimental] template string used to format output
+      --tls-key-exchange strings                    TLS key exchanges to offer to the registry, e.g. mlkem1024,secp384r1mlkem1024; Go chooses the preference order among them, not the order given here; default: Go's defaults, which prefer hybrid post-quantum key exchanges
+  -u, --username string                             registry username
+```
+
+## SEE ALSO
+
+* [oras](./use_oras_cli)
+

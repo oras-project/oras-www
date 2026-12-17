@@ -1,0 +1,125 @@
+---
+title: oras check
+sidebar_position: 60
+warning: Do NOT modify this generated file
+---
+
+# oras check
+
+[Experimental] Verify that an artifact or OCI image layout is complete and intact
+
+## Synopsis
+
+[Experimental] Verify that an artifact or OCI image layout is complete and intact
+
+The check reads the manifest, config and every layer of the artifact, in a
+registry or an OCI image layout, and proves that each one is present and
+matches its digest and size. Every byte is downloaded or read. When an OCI
+image layout is given without a tag or digest, the whole layout is checked, as
+a directory or a tar archive. The check continues after a failure and reports
+every problem it finds, and the command exits with a non-zero status if any
+check fails.
+
+Several tags of one repository or layout can be given, separated by commas.
+Tags that resolve to the same manifest are checked once. A blob they share is
+read once, and a missing, corrupt or invalid blob is reported for each tag
+that uses it. A digest cannot be combined with other references. A name given
+with --oci-layout-path is one reference, even when it contains a comma.
+
+With --include-referrers, the artifact is checked first and then each referrer
+is checked. Referrers of manifests nested in an index are included, whether
+the index is the artifact, nested inside it, or itself a referrer, as are
+referrers of referrers. The subject of each referrer must name the manifest
+it was listed for. Referrers that cannot be listed are reported as unable to
+check. The walk stops at 16 levels or 4096 referrers, and that limit is reported as unable to
+check rather than as a pass. --distribution-spec selects how a registry lists
+referrers, as it does for cp and backup. The flag needs an artifact reference,
+so a whole layout is still checked without it. With --platform, the check
+follows the manifest for that platform. Referrers of the multi-platform index
+and attestations inside it are left out, and the result says so when any are
+left out.
+
+The check only proves that content matches its digests. It does not detect that
+a tag was moved to other content, and it does not prove who published the
+content. A blob that a registry cut short may be reported as unable to check
+rather than as corrupt. A backup made without its referrers still passes,
+because a layout can only show the referrers it holds.
+
+```
+oras check [flags] [<name>[:<tag>[,<tag>...]|@<digest>]]
+```
+
+## Examples
+
+```
+  # Check an artifact in a registry
+  oras check localhost:5000/hello-world:v1
+
+  # Check several tags
+  oras check localhost:5000/hello-world:v1,v2,v3
+  oras check --oci-layout ./layout-dir:v1,v2
+
+  # Check an artifact by digest
+  oras check localhost:5000/hello-world@sha256:0a4d6bd4e0a1a3a5a0f1e5c0b0c4e3d2a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4
+
+  # Check an artifact in an OCI image layout
+  oras check --oci-layout ./layout-dir:v1
+
+  # Check an artifact and its referrers
+  oras check --include-referrers localhost:5000/hello-world:v1
+
+  # Check referrers using the Referrers Tag Schema
+  oras check --include-referrers --distribution-spec v1.1-referrers-tag localhost:5000/hello-world:v1
+
+  # Check a whole OCI image layout directory or tar archive
+  oras check --oci-layout ./layout-dir
+  oras check --oci-layout ./layout.tar
+  oras check --oci-layout-path ./layout-dir
+
+  # Check the image for one platform of a multi-platform artifact
+  oras check --platform linux/arm64 localhost:5000/hello-world:v1
+
+  # [Experimental] Check an artifact and print the result in JSON
+  oras check --format json localhost:5000/hello-world:v1
+
+  # [Experimental] Check an artifact and print whether it passed, using the given Go template
+  oras check --format go-template --template "{{.ok}}" localhost:5000/hello-world:v1
+```
+
+## Options
+
+```
+      --ca-file string                              server certificate authority file for the remote registry
+      --cert-file string                            client certificate file for the remote registry
+      --concurrency int                             number of blobs checked at the same time; 0 or less uses the default (default 8)
+  -d, --debug[=true|false]                          output debug logs (implies --no-tty)
+      --distribution-spec string                    [Preview] set OCI distribution spec version and API option for target. Options: v1.1-referrers-tag, v1.1-referrers-api (default "unknown")
+      --format string                               [Experimental] format output using a custom template:
+                                                    'json':         Print in JSON format
+                                                    'go-template':  Print output using the given Go template
+                                                    'text':         Print in text format (default "text")
+  -H, --header stringArray                          add custom headers to requests
+  -h, --help[=true|false]                           help for check
+      --identity-token string                       registry identity token
+      --identity-token-stdin[=true|false]           read identity token from stdin
+      --include-referrers[=true|false]              check the artifact together with its referrers (e.g., attestations, SBOMs)
+      --insecure[=true|false]                       allow connections to SSL registry without certs
+      --key-file string                             client private key file for the remote registry
+      --no-tty[=true|false]                         [Preview] disable progress bars
+      --oci-layout[=true|false]                     set target as an OCI image layout
+      --oci-layout-path string                      [Experimental] set the path for the OCI image layout target
+  -p, --password string                             registry password or identity token
+      --password-stdin[=true|false]                 read password from stdin
+      --plain-http[=true|false]                     allow insecure connections to registry without SSL check
+      --platform os[/arch][/variant][:os_version]   request platform in the form of os[/arch][/variant][:os_version]
+      --registry-config path                        path of the authentication file for registry
+      --resolve host:port:address[:address_port]    customized DNS for registry, formatted in host:port:address[:address_port], with an IPv6 address in brackets
+      --template string                             [Experimental] template string used to format output
+      --tls-key-exchange strings                    TLS key exchanges to offer to the registry, e.g. mlkem1024,secp384r1mlkem1024; Go chooses the preference order among them, not the order given here; default: Go's defaults, which prefer hybrid post-quantum key exchanges
+  -u, --username string                             registry username
+```
+
+## SEE ALSO
+
+* [oras](./use_oras_cli)
+
