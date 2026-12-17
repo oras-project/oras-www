@@ -1,6 +1,6 @@
 module github.com/oras-project/oras-www/tools/genclidoc
 
-go 1.26.7
+go 1.27.4
 
 require (
 	github.com/spf13/cobra v1.10.2
