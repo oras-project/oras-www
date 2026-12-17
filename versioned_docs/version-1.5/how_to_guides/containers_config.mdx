@@ -7,7 +7,7 @@ sidebar_position: 11
 
 :::warning
 
-Support for containers configuration files is experimental in ORAS CLI v1.4.
+Support for containers configuration files is experimental.
 It is off by default, and it may change in future releases.
 
 :::
@@ -266,7 +266,7 @@ Error: failed to load containers configuration (ORAS_EXPERIMENTAL_CONTAINERS_CON
 ```
 
 With the variable set, ORAS also reads `~/.docker/config.json` when it loads the files, so a malformed `~/.docker/config.json` causes the same error.
-In ORAS CLI v1.4.0, `$HOME/.config/containers/registries.conf` is an exception: if ORAS can't parse it, ORAS skips the file without an error.
+`$HOME/.config/containers/registries.conf` is an exception: if ORAS can't parse it, ORAS skips the file without an error.
 To check whether a problem comes from the configuration files, run the command again without the variable:
 
 ```bash
