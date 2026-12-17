@@ -144,7 +144,7 @@ For example, signing tools such as [Notation](https://notaryproject.dev/) attach
 To attach to an attached artifact, reference it by digest.
 
 The following command uses a Go template to get the digest of the SBOM attached to the image.
-The `--format` and `--template` flags of `oras discover` are experimental in ORAS CLI v1.4.
+The `--format` and `--template` flags of `oras discover` are experimental.
 
 ```bash
 SBOM_DIGEST=$(oras discover $IMAGE --artifact-type application/spdx+json --format go-template --template '{{range .referrers}}{{println .digest}}{{end}}')
@@ -263,10 +263,10 @@ Only `sbom/sbom.spdx.json` is downloaded, not the image that the SBOM is attache
 ## Copy an image with its attached artifacts
 
 By default, [`oras cp`](../commands/oras_cp.mdx) copies only the image, without its referrers.
-To also copy the artifacts attached to it, including referrers of referrers, add `-r`:
+To also copy the artifacts attached to it, including referrers of referrers, add `--include-referrers`:
 
 ```bash
-oras cp -r $IMAGE $REGISTRY/mirror/alpine:3.22
+oras cp --include-referrers $IMAGE $REGISTRY/mirror/alpine:3.22
 ```
 
 ```console
