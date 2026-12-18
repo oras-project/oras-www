@@ -1,0 +1,312 @@
+---
+title: Reproducible Push and Attach
+sidebar_position: 12
+---
+
+# Reproducible Push and Attach
+
+:::info
+
+Reproducible push and attach require ORAS CLI v1.5.0 or later.
+
+:::
+
+By default, pushing the same content twice with `oras push` creates two manifests with different digests.
+The same is true for `oras attach`.
+With reproducible push and attach, the same content always produces the same manifest digest.
+This is useful when you:
+
+- rebuild and push artifacts in CI and want the digest to change only when the content changes
+- compare digests to check whether two artifacts have the same content
+- sign or reference an artifact by digest
+- re-run a job that attaches signatures or SBOMs, and don't want duplicate referrers
+
+This guide shows how to:
+
+- understand why digests change between pushes
+- push files and directories reproducibly
+- attach artifacts reproducibly
+- choose a value for `SOURCE_DATE_EPOCH`
+- set the creation time yourself
+- verify that two pushes produce the same manifest
+
+## Prerequisites
+
+- [ORAS CLI](../installation.mdx) v1.5.0 or later.
+- A registry to push to. The examples use a local registry at `localhost:5000`:
+
+```bash
+docker run -d -p 5000:5000 --name registry registry:2
+```
+
+:::note
+
+On macOS, port 5000 is often used by the AirPlay Receiver.
+If the registry fails to start, map another port, such as `-p 5001:5000`, and use `localhost:5001` in the examples.
+
+:::
+
+## Why digests change
+
+The manifest digest is computed from the bytes of the manifest.
+Two things make those bytes change between pushes, even when the content is the same.
+
+### The creation time annotation
+
+`oras push` and `oras attach` add the `org.opencontainers.image.created` annotation to the manifest, set to the current time.
+Push the same file twice:
+
+```bash
+echo "hello world" > artifact.txt
+oras push localhost:5000/hello:v1 artifact.txt
+oras push localhost:5000/hello:v2 artifact.txt
+```
+
+Each push prints a different digest:
+
+```
+Pushed [registry] localhost:5000/hello:v1
+ArtifactType: application/vnd.unknown.artifact.v1
+Digest: sha256:c72eca4c2179e627f75bed160353720bab2c7ecbd38404267e5c15bb4c88ae7a
+...
+Pushed [registry] localhost:5000/hello:v2
+ArtifactType: application/vnd.unknown.artifact.v1
+Digest: sha256:01000599a30445aecd2309d6c29a06791ec8bc3c4b0093514b882e12405f17a3
+```
+
+Compare the two manifests to see the difference:
+
+```bash
+diff <(oras manifest fetch --pretty localhost:5000/hello:v1) <(oras manifest fetch --pretty localhost:5000/hello:v2)
+```
+
+Expected Output:
+
+```
+22c22
+<     "org.opencontainers.image.created": "2026-12-02T17:49:35Z"
+---
+>     "org.opencontainers.image.created": "2026-12-02T17:49:36Z"
+```
+
+### File modification times in directories
+
+When you push a directory, ORAS packs it into a tar archive and pushes the archive as one layer.
+Each file header in the archive stores the file's modification time.
+The modification time changes when files are checked out with `git clone`, copied to another machine, or touched, even if their content does not.
+A different modification time produces a different layer digest, and so a different manifest digest.
+
+## Push a file reproducibly
+
+Set the `SOURCE_DATE_EPOCH` environment variable to a fixed time, in seconds since 1970-01-01T00:00:00Z.
+`SOURCE_DATE_EPOCH` is a [standard variable](https://reproducible-builds.org/specs/source-date-epoch/) that build tools use for reproducible output.
+
+```bash
+export SOURCE_DATE_EPOCH=1700000000
+oras push localhost:5000/hello:v3 artifact.txt
+oras push localhost:5000/hello:v4 artifact.txt
+```
+
+Both pushes print the same digest:
+
+```
+Pushed [registry] localhost:5000/hello:v3
+ArtifactType: application/vnd.unknown.artifact.v1
+Digest: sha256:ec423f1db373d4464f042c32dea25cf03ac29a573fcfd8c4a55123a9bd558b3d
+...
+Pushed [registry] localhost:5000/hello:v4
+ArtifactType: application/vnd.unknown.artifact.v1
+Digest: sha256:ec423f1db373d4464f042c32dea25cf03ac29a573fcfd8c4a55123a9bd558b3d
+```
+
+ORAS uses `SOURCE_DATE_EPOCH` for the `org.opencontainers.image.created` annotation instead of the current time:
+
+```bash
+oras manifest fetch --pretty localhost:5000/hello:v3
+```
+
+Expected Output:
+
+```json
+{
+  "schemaVersion": 2,
+  "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "artifactType": "application/vnd.unknown.artifact.v1",
+  "config": {
+    "mediaType": "application/vnd.oci.empty.v1+json",
+    "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "size": 2,
+    "data": "e30="
+  },
+  "layers": [
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar",
+      "digest": "sha256:a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447",
+      "size": 12,
+      "annotations": {
+        "org.opencontainers.image.title": "artifact.txt"
+      }
+    }
+  ],
+  "annotations": {
+    "org.opencontainers.image.created": "2023-11-14T22:13:20Z"
+  }
+}
+```
+
+## Push a directory reproducibly
+
+For directories, `SOURCE_DATE_EPOCH` also caps the modification time of every file in the tar archive.
+Push a directory, change the modification times of its files with `touch`, and push it again:
+
+```bash
+mkdir assets
+echo "a" > assets/a.txt
+echo "b" > assets/b.txt
+
+export SOURCE_DATE_EPOCH=1700000000
+oras push localhost:5000/hello:v5 assets
+touch assets/*
+oras push localhost:5000/hello:v6 assets
+```
+
+Both pushes print the same digest:
+
+```
+Pushed [registry] localhost:5000/hello:v5
+ArtifactType: application/vnd.unknown.artifact.v1
+Digest: sha256:154477c3e044de84a1cf097bc180ab8079ed5837beeb6b86f11a61af41d159a0
+...
+Pushed [registry] localhost:5000/hello:v6
+ArtifactType: application/vnd.unknown.artifact.v1
+Digest: sha256:154477c3e044de84a1cf097bc180ab8079ed5837beeb6b86f11a61af41d159a0
+```
+
+`SOURCE_DATE_EPOCH` sets an upper limit for file modification times, rather than replacing them.
+Files modified after `SOURCE_DATE_EPOCH` get the `SOURCE_DATE_EPOCH` time.
+Files modified before it keep their own modification time.
+See [Choose a value for SOURCE_DATE_EPOCH](#choose-a-value-for-source_date_epoch) for why this matters.
+
+## Attach reproducibly
+
+`SOURCE_DATE_EPOCH` works the same way for `oras attach`.
+Attach the same file to an artifact twice:
+
+```bash
+echo '{"sig":"example"}' > signature.json
+
+export SOURCE_DATE_EPOCH=1700000000
+oras attach --artifact-type doc/example localhost:5000/hello:v3 signature.json
+oras attach --artifact-type doc/example localhost:5000/hello:v3 signature.json
+```
+
+Both commands print the same digest, and the artifact has a single referrer:
+
+```bash
+oras discover localhost:5000/hello:v3
+```
+
+Expected Output:
+
+```
+localhost:5000/hello@sha256:ec423f1db373d4464f042c32dea25cf03ac29a573fcfd8c4a55123a9bd558b3d
+└── doc/example
+    └── sha256:205cb1c6adcc22fd447abfe1a9ddd237aa181e6b71b217861d981bbce439df2f
+        └── [annotations]
+            └── org.opencontainers.image.created: "2023-11-14T22:13:20Z"
+```
+
+Without `SOURCE_DATE_EPOCH`, each `oras attach` creates a new referrer with a different creation time:
+
+```
+localhost:5000/hello@sha256:c72eca4c2179e627f75bed160353720bab2c7ecbd38404267e5c15bb4c88ae7a
+└── doc/example
+    ├── sha256:cbea9d45dd168afb843429fe79cfaaeaec9abe3f0dd93d5d146f9f02762e3c9a
+    │   └── [annotations]
+    │       └── org.opencontainers.image.created: "2026-12-02T17:49:39Z"
+    └── sha256:136a99ba0df9870388658946c0976fd4d2fe1d0b4a3cf41b4bcf197e315a2c26
+        └── [annotations]
+            └── org.opencontainers.image.created: "2026-12-02T17:49:40Z"
+```
+
+## Choose a value for SOURCE_DATE_EPOCH
+
+Because `SOURCE_DATE_EPOCH` is an upper limit for file modification times, files in a pushed directory that are older than `SOURCE_DATE_EPOCH` keep their own modification times.
+The digest then stays the same only while those times don't change.
+If every file is newer than `SOURCE_DATE_EPOCH`, all of them get the same time, and changes to file modification times can't affect the digest.
+
+| Value | Command | When to use it |
+| --- | --- | --- |
+| Time of the last Git commit | `export SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)` | Recommended for CI and other fresh clones. Files in a fresh clone are newer than the last commit, and the creation time shows when the content last changed. In an existing working copy, files that a pull didn't change can be older than the last commit and keep their own times, so the digest also depends on those times staying the same. For the most robust result, use a fresh clone or `0`. |
+| Zero | `export SOURCE_DATE_EPOCH=0` | The simplest option that always works. The creation time is `1970-01-01T00:00:00Z`. |
+| A fixed timestamp | `export SOURCE_DATE_EPOCH=1700000000` | When you want a specific creation time. Files older than this time keep their own modification times, so for directories the digest also depends on those times staying the same. If every file is newer than this time, file times can't affect the digest. |
+
+:::warning
+
+Don't set `SOURCE_DATE_EPOCH` to the current time, such as `$(date +%s)`.
+The creation time annotation then changes on every push, so the digest changes too.
+For directories, the files are also older than the current time, so they keep their own modification times.
+
+If you record the current time once and reuse the same value, pushes of unchanged content produce the same digest.
+However, if a file is modified between pushes, its modification time changes and so does the digest.
+For directories, prefer the time of the last Git commit or `0`.
+
+:::
+
+:::tip
+
+To give each file in a Git checkout the time of the last commit that changed it, you can use a tool such as [`git restore-mtime`](https://github.com/MestreLion/git-tools).
+
+:::
+
+`SOURCE_DATE_EPOCH` must be a non-negative integer.
+Otherwise, ORAS returns an error:
+
+```
+Error: invalid SOURCE_DATE_EPOCH "yesterday": strconv.ParseInt: parsing "yesterday": invalid syntax
+```
+
+## Set the creation time yourself
+
+If you set the `org.opencontainers.image.created` annotation with `--annotation` or `--annotation-file`, ORAS uses your value instead of `SOURCE_DATE_EPOCH`.
+`SOURCE_DATE_EPOCH` still sets the file modification times in directories.
+To push a directory reproducibly with a creation time of your choice, set both:
+
+```bash
+export SOURCE_DATE_EPOCH=0
+oras push --annotation "org.opencontainers.image.created=2024-05-01T00:00:00Z" localhost:5000/hello:v7 assets
+```
+
+Other annotations don't affect `SOURCE_DATE_EPOCH`.
+For more about annotations, see [Manifest Annotations](./manifest_annotations.mdx).
+
+## What else affects the digest
+
+ORAS removes the file owner and group from the tar archive, so pushes from different users and operating systems, such as macOS and Linux, produce the same digest.
+The following still change the digest:
+
+- file content and file names
+- file permissions, such as `0644` or `0600`. Check that the files have the same permissions on every machine, for example by using the same `umask`.
+- other annotations, the artifact type, and the config passed to `oras push` or `oras attach`
+
+## Verify reproducibility
+
+Push the same content twice and compare the digests.
+To print only the digest, use `--format`:
+
+```bash
+oras push --format go-template='{{.digest}}' localhost:5000/hello:v8 assets
+```
+
+If the digests differ, compare the two manifests with `oras manifest fetch` and `diff`, as shown in [Why digests change](#why-digests-change).
+
+## Older versions of ORAS
+
+ORAS CLI v1.4 and earlier don't read `SOURCE_DATE_EPOCH`.
+For a single file, you can get the same digest by setting the creation time annotation:
+
+```bash
+oras push --annotation "org.opencontainers.image.created=2023-11-14T22:13:20Z" localhost:5000/hello:v9 artifact.txt
+```
+
+This doesn't make directory pushes reproducible, because the file modification times in the tar archive still change.
