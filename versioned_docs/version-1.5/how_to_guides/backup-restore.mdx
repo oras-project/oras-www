@@ -78,18 +78,18 @@ oras backup ghcr.io/chocolate-labs/oras-cli --include-referrers --output oras-cl
 ```
 
 ```console
-Found 3 tag(s) in ghcr.io/chocolate-labs/oras-cli: sha256-7ab47454c95a177cbbccea9569abde6ccfd6b1367bc6407032fe78224cacc86e, v1.2.3, v1.2.3-2
+Found 2 tag(s) in ghcr.io/chocolate-labs/oras-cli: v1.2.3, v1.2.3-2
 ...
 Pulled tag v1.2.3-2 with 5 referrer(s)
 Exporting to oras-cli.tar
 Exported to oras-cli.tar (32.2 MB)
-Successfully backed up 3 tag(s) from "ghcr.io/chocolate-labs/oras-cli" to "oras-cli.tar" in 8s.
+Successfully backed up 2 tag(s) from "ghcr.io/chocolate-labs/oras-cli" to "oras-cli.tar" in 5s.
 ```
 
-List the image and its referrers in the tarball to check its completeness: 
+List the image and its referrers in the tarball to check its completeness. The backup stores the full reference of each tag, so use the full reference to find it in the tarball:
 
 ```bash
-oras discover --oci-layout oras-cli.tar:v1.2.3
+oras discover --oci-layout-path oras-cli.tar ghcr.io/chocolate-labs/oras-cli:v1.2.3
 ```
 
 ```console
@@ -120,30 +120,34 @@ oras-cli.tar@sha256:7ab47454c95a177cbbccea9569abde6ccfd6b1367bc6407032fe78224cac
 
 Restore all tags and referrers from the tarball to a sample registry. Make sure you have logged in to the target registry using `oras login` or `docker login`.
 
+The target of `oras restore` is `<registry>[/<namespace>]`, not a repository. Each artifact is restored to `<registry>[/<namespace>]/<repository>`, where `<repository>` is the repository path recorded in the backup, and the source registry is dropped. In this example, `ghcr.io/chocolate-labs/oras-cli` is restored to `registry.example.com/backup/chocolate-labs/oras-cli`, so the target registry must allow nested repository paths.
+
+Backups created by earlier versions of ORAS record only tags. They are still restored to the given `<registry>/<repository>`.
+
 :::note
-If you want to test restoring content without pushing to the registry, use `--dry-run` to simulate the restore process without actually uploading any artifacts.
+If you want to test restoring content without pushing to the registry, use `--dry-run` to simulate the restore process without actually uploading any artifacts. It prints the source and target of each tag, so you can check where each one will be restored.
 :::
 
 ```bash
-oras restore docker.io/myorg/oras-cli --input oras-cli.tar
+oras restore registry.example.com/backup --input oras-cli.tar
 ```
 
 ```console
 Loaded backup archive: oras-cli.tar (32.2 MB)
-Found 3 tag(s) in the backup: sha256-7ab47454c95a177cbbccea9569abde6ccfd6b1367bc6407032fe78224cacc86e, v1.2.3, v1.2.3-2
+Found 2 tag(s) in the backup: v1.2.3, v1.2.3-2
 ...
-Pushed tag v1.2.3-2 with 5 referrer(s)
-Successfully restored 3 tag(s) to "docker.io/myorg/oras-cli" in 31s
+Pushed tag ghcr.io/chocolate-labs/oras-cli:v1.2.3-2 to registry.example.com/backup/chocolate-labs/oras-cli:v1.2.3-2 with 5 referrer(s)
+Successfully restored 2 tag(s) to "registry.example.com/backup" in 31s
 ```
 
 List the image and its referrers in the registry to check its completeness: 
 
 ```bash
-oras discover docker.io/myorg/oras-cli:v1.2.3
+oras discover registry.example.com/backup/chocolate-labs/oras-cli:v1.2.3
 ```
 
 ```console
-docker.io/myorg/oras-cli@sha256:7ab47454c95a177cbbccea9569abde6ccfd6b1367bc6407032fe78224cacc86e
+registry.example.com/backup/chocolate-labs/oras-cli@sha256:7ab47454c95a177cbbccea9569abde6ccfd6b1367bc6407032fe78224cacc86e
 ├── application/vnd.cncf.notary.signature
 │   └── sha256:cb90b160364b291474fc44249e59b01fd626bb25b2d8842b3345b9f3c06ea4ba
 │       └── [annotations]
