@@ -1,0 +1,103 @@
+---
+slug: oras-push-from-stdin
+title: Push piped content to a registry with ORAS CLI v1.5.0
+authors: oras
+tags: [oras, oci, artifact]
+---
+
+[ORAS CLI v1.5.0](https://github.com/oras-project/oras/releases/tag/v1.5.0) can push content straight from a pipe.
+`oras push` and `oras blob push` now read `-` as standard input and upload it as it arrives, without a temporary file and without knowing its size or digest in advance.
+This post shows how to use it, what the registry needs to support, and how the new periodic progress output keeps long uploads in CI from looking stuck.
+
+<!-- truncate -->
+
+## Push an artifact from stdin
+
+Pass `-` as a file argument to `oras push` and give the content a name with `--stdin-name`:
+
+```bash
+tar -c ./dir | zstd | oras push localhost:5000/data:v1 - \
+  --stdin-name dir.tar.zst \
+  --stdin-media-type application/vnd.oci.image.layer.v1.tar+zstd
+```
+
+ORAS streams standard input to the registry while it reads it, and works out the digest and size on the way.
+When the upload is done, it packs the layer into a manifest like any other file.
+
+A few details:
+
+- **A name is required.** The name is stored as the layer's `org.opencontainers.image.title` annotation, so `oras pull` can write the content back to a file of that name.
+  Set it with `--stdin-name`, or set `org.opencontainers.image.title` for `-` in an `--annotation-file`.
+- **The media type is optional.** Without `--stdin-media-type`, the layer gets `application/vnd.oci.image.layer.v1.tar`.
+- **Mix stdin with files.** `-` can be given once, next to regular files:
+
+  ```bash
+  tar -cz ./dir | oras push localhost:5000/hello:v1 - \
+    --stdin-name dir.tar.gz \
+    --stdin-media-type application/vnd.oci.image.layer.v1.tar+gzip \
+    hi.txt
+  ```
+
+- **Some flags don't combine with `-`.** Standard input can only be read once, so `-` cannot be used with `--password-stdin` or `--identity-token-stdin`.
+  It also cannot be used with `--recursive`.
+- **OCI image layouts work too.** Add `--oci-layout` to stream the content into a local OCI image layout instead of a registry.
+
+On a terminal, the upload shows a live progress bar, as for a file ([oras#2448](https://github.com/oras-project/oras/pull/2448)).
+Because the size of piped content is not known until the end, the progress shows the bytes sent so far and the speed rather than a percentage.
+
+See [oras#2426](https://github.com/oras-project/oras/pull/2426) for the full design.
+
+## Push a blob from stdin without its size or digest
+
+`oras blob push` could already read a blob from stdin, but only with its size in `--size` and its digest in the reference.
+That meant reading the content twice: once to compute the digest and once to upload it.
+In v1.5.0 both are optional for stdin ([oras#2473](https://github.com/oras-project/oras/pull/2473)):
+
+```bash
+tar -cz ./dir | oras blob push localhost:5000/hello -
+```
+
+ORAS computes the size and digest while uploading and prints the digest when it is done.
+Add `--descriptor` to print the full descriptor instead.
+
+If you do pass a digest in the reference or a size in `--size`, ORAS checks the uploaded content against them and fails on a mismatch.
+If you pass a digest and the registry already has that blob, ORAS reports it as existing without reading stdin.
+
+## What the registry needs to support
+
+Streamed uploads have a few limits worth knowing before you rely on them in a pipeline:
+
+- **Content up to 4 GiB.** A streamed upload stops with an error after 4 GiB.
+  For larger content, write it to a file and push the file.
+- **Chunked uploads for content over 8 MiB.** By default, content up to 8 MiB is buffered in memory and pushed as a regular monolithic upload, so it works with any registry.
+  Larger content is pushed in chunks with the [chunked upload](https://github.com/opencontainers/distribution-spec/blob/main/spec.md#pushing-a-blob-in-chunks) flow of the OCI Distribution Specification.
+  Once ORAS has started reading the pipe, it cannot fall back to a monolithic upload, so the push fails if the registry does not support chunked uploads.
+  It also fails if the registry asks for a minimum chunk size (`OCI-Chunk-Min-Length`) above 32 MiB.
+- **Memory.** ORAS keeps up to about two chunks in memory while it uploads, not the whole content.
+
+If a streamed push fails because of the registry, write the input to a temporary file and push that file instead, or for `oras blob push`, provide the size and digest as before.
+
+## Progress output in CI
+
+On a terminal, ORAS draws progress bars.
+Without a TTY, as in most CI jobs, it used to print nothing between the start and the end of an upload, so a large or slow upload could look like a hung job.
+
+In v1.5.0, `oras push` and `oras attach` print a status line every 30 seconds for each blob that has been uploading for at least 30 seconds ([oras#2508](https://github.com/oras-project/oras/pull/2508)).
+The line shows the blob's name, the bytes sent so far, the total size when it is known, the upload speed, and the time elapsed.
+For content piped from stdin, the digest and total size are not known until the upload ends, so the line shows the bytes sent so far.
+
+`oras blob push` does not print these status lines.
+When it streams from stdin without a known size and digest, it shows no progress bar on a terminal either.
+
+The status lines are part of the default text output.
+They are not printed with `--format json` or `--format go-template`, so machine-readable output is unchanged.
+
+## Thanks to the contributors
+
+Thanks to [@rvyyv-n](https://github.com/rvyyv-n), [@hieuvu0611](https://github.com/hieuvu0611), [@ShravanthReddy](https://github.com/ShravanthReddy), [@Guurdeep](https://github.com/Guurdeep), and [@Xeltic69](https://github.com/Xeltic69) for these features, and to everyone who reviewed them 🎉
+
+## Try it out
+
+Follow the [installation guide](https://oras.land/docs/installation) to install ORAS CLI v1.5.0, and see the [release notes](https://github.com/oras-project/oras/releases/tag/v1.5.0) for everything else in this release.
+If you run into a problem or have a suggestion, please [open an issue](https://github.com/oras-project/oras/issues).
+To talk with the community, [join the CNCF Slack](https://slack.cncf.io/) and find us in the **#oras** channel.
