@@ -32,7 +32,10 @@ A few details:
 - **Mix stdin with files.** `-` can be given once, next to regular files:
 
   ```bash
-  tar -cz ./dir | oras push localhost:5000/hello:v1 - --stdin-name dir.tar.gz hi.txt
+  tar -cz ./dir | oras push localhost:5000/hello:v1 - \
+    --stdin-name dir.tar.gz \
+    --stdin-media-type application/vnd.oci.image.layer.v1.tar+gzip \
+    hi.txt
   ```
 
 - **Some flags don't combine with `-`.** Standard input can only be read once, so `-` cannot be used with `--password-stdin` or `--identity-token-stdin`.
@@ -83,12 +86,15 @@ In v1.5.0, `oras push` and `oras attach` print a status line every 30 seconds fo
 The line shows the blob's name, the bytes sent so far, the total size when it is known, the upload speed, and the time elapsed.
 For content piped from stdin, the digest and total size are not known until the upload ends, so the line shows the bytes sent so far.
 
+`oras blob push` does not print these status lines.
+When it streams from stdin without a known size and digest, it shows no progress bar on a terminal either.
+
 The status lines are part of the default text output.
 They are not printed with `--format json` or `--format go-template`, so machine-readable output is unchanged.
 
 ## Thanks to the contributors
 
-Thanks to [@rvyyv-n](https://github.com/rvyyv-n), [@hieuvu0611](https://github.com/hieuvu0611), [@ShravanthReddy](https://github.com/ShravanthReddy), and [@Guurdeep](https://github.com/Guurdeep) for these features, and to everyone who reviewed them 🎉
+Thanks to [@rvyyv-n](https://github.com/rvyyv-n), [@hieuvu0611](https://github.com/hieuvu0611), [@ShravanthReddy](https://github.com/ShravanthReddy), [@Guurdeep](https://github.com/Guurdeep), and [@Xeltic69](https://github.com/Xeltic69) for these features, and to everyone who reviewed them 🎉
 
 ## Try it out
 
