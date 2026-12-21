@@ -64,6 +64,9 @@ jobs:
 
       - name: Check generated CLI reference is up to date
         working-directory: .
+        env:
+          # A release may need a newer Go than setup-go installed.
+          GOTOOLCHAIN: auto
         run: |
           npm run refresh-commands
           if [ -n "$(git status --porcelain -- versioned_docs)" ]; then
