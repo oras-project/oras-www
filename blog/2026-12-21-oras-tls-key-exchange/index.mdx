@@ -1,0 +1,149 @@
+---
+slug: oras-tls-key-exchange
+title: Choose TLS key exchanges, including post-quantum ones, with ORAS CLI v1.5.0
+authors: oras
+tags: [oras, oci, artifact]
+---
+
+Someone who records encrypted traffic today can keep it until a quantum computer is able to break the key exchange that protected it.
+That is why requirements such as CNSA 2.0 are moving teams to ML-KEM, a key exchange designed to resist quantum attacks.
+But if you have to use it, how do you make sure that your registry client really does?
+
+[ORAS CLI v1.5.0](https://github.com/oras-project/oras/releases/tag/v1.5.0) adds `--tls-key-exchange`, which sets the key exchanges that ORAS offers to a registry.
+This post explains what happens without the flag, how to require post-quantum key exchanges, and how to find out what your registry supports.
+
+<!-- truncate -->
+
+## You may be using post-quantum key exchange already
+
+Without the flag, ORAS uses the defaults of Go's TLS library.
+It offers hybrid key exchanges first, with `X25519MLKEM768` at the top.
+A hybrid combines a classical key exchange with ML-KEM, so the connection stays safe as long as one of the two holds.
+
+If the registry supports `X25519MLKEM768`, you get it without doing anything.
+If it supports only classical key exchanges, ORAS falls back to one of those and the connection still works.
+
+That is a good default for most people.
+It is not enough if you must be sure that a classical key exchange is never used, because the fallback is silent.
+
+## Require a key exchange
+
+`--tls-key-exchange` takes one or more [IANA group names](https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8), separated by commas:
+
+| Name                 | Type                 |
+| -------------------- | -------------------- |
+| `x25519mlkem768`     | Hybrid post-quantum  |
+| `secp256r1mlkem768`  | Hybrid post-quantum  |
+| `secp384r1mlkem1024` | Hybrid post-quantum  |
+| `mlkem1024`          | Post-quantum only    |
+| `x25519`             | Classical            |
+| `secp256r1`          | Classical            |
+| `secp384r1`          | Classical            |
+| `secp521r1`          | Classical            |
+
+CNSA 2.0 specifies ML-KEM-1024.
+To offer only the two key exchanges that use it:
+
+```bash
+oras pull --tls-key-exchange mlkem1024,secp384r1mlkem1024 registry.example.com/repo:tag
+```
+
+If the registry supports neither, there is no fallback, and ORAS stops before it sends any request:
+
+```console
+Error: Get "https://registry.example.com/v2/repo/manifests/tag": remote error: tls: handshake failure
+The registry may not support the TLS key exchanges set with --tls-key-exchange (mlkem1024,secp384r1mlkem1024). Remove the flag or add a key exchange the registry supports, such as x25519mlkem768 or x25519
+```
+
+Some registries close the connection instead of sending a TLS alert.
+In that case you see an error such as `EOF` or a connection reset, without the hint.
+
+A few things to know:
+
+- **`mlkem1024` is opt-in.** Go's defaults don't offer it, so a registry that accepts only `mlkem1024` needs the flag.
+- **The order doesn't matter.** The list says what ORAS may offer. Go decides which one it prefers.
+- **Post-quantum key exchanges need TLS 1.3.** If you allow only those, a registry limited to TLS 1.2 is refused.
+- **Typos fail early.** An unknown name is rejected before ORAS connects to anything.
+- **This is only about the key exchange.** It doesn't change the registry's certificate or how its signature is verified.
+
+The flag is available on every command that talks to a registry.
+
+### Different settings for each side of a copy
+
+`oras copy` has one flag for each side.
+For example, to copy from a registry that only supports classical key exchanges to one that must use ML-KEM-1024:
+
+```bash
+oras copy \
+  --from-tls-key-exchange x25519 \
+  --to-tls-key-exchange mlkem1024,secp384r1mlkem1024 \
+  old.example.com/app:v1 \
+  new.example.com/app:v1
+```
+
+### Which setting wins
+
+ORAS uses the first of these that is set:
+
+1. The `--tls-key-exchange` flag.
+2. `CurvePreferences` in the registry's transport settings (`properties.Transport` in [oras-go](https://github.com/oras-project/oras-go)).
+3. Go's defaults.
+
+The second one matters if you build your own client with oras-go.
+In v1.5.0 there is no configuration file setting for it, so on the command line, use the flag.
+
+## Check what a registry supports
+
+`oras --debug` prints HTTP requests and responses, but not the TLS key exchange.
+Use `openssl s_client` instead. You need OpenSSL 3.5 or later for ML-KEM:
+
+```bash
+openssl s_client -connect registry.example.com:443 -groups X25519MLKEM768 </dev/null 2>&1 | grep "group"
+```
+
+If the registry supports the group, you see its name:
+
+```console
+Negotiated TLS1.3 group: X25519MLKEM768
+```
+
+If it doesn't, the handshake fails and the group is `<NULL>`:
+
+```console
+Negotiated TLS1.3 group: <NULL>
+```
+
+Repeat it with `SecP384r1MLKEM1024` or `MLKEM1024` to test for ML-KEM-1024.
+
+### Check the token server too
+
+A registry is often more than one host.
+Many registries send clients to a separate token server to authenticate, and some redirect downloads to a storage service or CDN.
+ORAS applies the flag to those connections as well, so each host has to support what you allow.
+
+We ran into this with Docker Hub while writing this post, in December 2026.
+`registry-1.docker.io` accepted `SecP384r1MLKEM1024`, but the token server didn't:
+
+```bash
+oras resolve --tls-key-exchange mlkem1024,secp384r1mlkem1024 docker.io/library/alpine:3.19.0
+```
+
+```console
+Error: failed to resolve digest: HEAD "https://registry-1.docker.io/v2/library/alpine/manifests/3.19.0": Get "https://auth.docker.io/token?scope=repository%3Alibrary%2Falpine%3Apull&service=registry.docker.io": remote error: tls: handshake failure
+...
+```
+
+With `--tls-key-exchange x25519mlkem768`, the same command worked.
+Registries change, so test the ones you use.
+If one fails, look at the host in the error message: it may not be the registry itself.
+
+## Thanks to the contributors
+
+Thanks to [@pqshift](https://github.com/pqshift) for adding the flag in [oras#2532](https://github.com/oras-project/oras/pull/2532), and to everyone who discussed it in [oras#2481](https://github.com/oras-project/oras/issues/2481) 🎉
+
+## Try it out
+
+Follow the [installation guide](https://oras.land/docs/installation) to install ORAS CLI v1.5.0.
+The [`oras pull`](https://oras.land/docs/commands/oras_pull) and [`oras copy`](https://oras.land/docs/commands/oras_cp) references describe the flags, and the [release notes](https://github.com/oras-project/oras/releases/tag/v1.5.0) list everything else in this release.
+If you run into a problem or have a suggestion, please [open an issue](https://github.com/oras-project/oras/issues).
+To talk with the community, [join the CNCF Slack](https://slack.cncf.io/) and find us in the **#oras** channel.
