@@ -7,6 +7,11 @@ sidebar_position: 85
 
 The `oras backup` and `oras restore` commands together form an end-to-end solution for exporting and importing OCI artifacts between registries or into portable archives. These features are designed to support modern DevOps, security, and compliance workflows that require complete control over registry content in connected and disconnected environments.
 
+:::note
+`oras backup`, `oras restore`, `oras check`, and `oras discover --oci-layout-path` are experimental in v1.5.0, so their behavior may still change.
+If something doesn't work the way you expect, please [open an issue](https://github.com/oras-project/oras/issues).
+:::
+
 These features are useful in the following scenarios:
 
 ### Air-Gapped Environments
@@ -86,7 +91,23 @@ Exported to oras-cli.tar (32.2 MB)
 Successfully backed up 2 tag(s) from "ghcr.io/chocolate-labs/oras-cli" to "oras-cli.tar" in 5s.
 ```
 
-List the image and its referrers in the tarball to check its completeness. The backup stores the full reference of each tag, so use the full reference to find it in the tarball:
+Check that the tarball is complete and intact:
+
+```bash
+oras check --oci-layout oras-cli.tar
+```
+
+```console
+...
+Checked 23 nodes: 23 verified, 0 failed
+Not checked: unreferenced blobs and stray files are not checked in a tar archive
+```
+
+`oras check` reads every manifest, config, and layer, and compares each one with its digest and size.
+It exits with a non-zero status if anything is missing or corrupt, so you can use it in scripts.
+It can't tell you that referrers were left out of the backup, because it only sees what the tarball contains.
+
+To see which referrers are in the tarball, use `oras discover`. The backup stores the full reference of each tag, so use the full reference to find it in the tarball:
 
 ```bash
 oras discover --oci-layout-path oras-cli.tar ghcr.io/chocolate-labs/oras-cli:v1.2.3
@@ -115,6 +136,11 @@ oras-cli.tar@sha256:7ab47454c95a177cbbccea9569abde6ccfd6b1367bc6407032fe78224cac
             └── org.opencontainers.image.created: "2025-06-23T22:43:51Z"
 ```
 
+### How referrers are stored
+
+With `--include-referrers`, the backup records the referrers of each repository with the [OCI referrers tag schema](https://github.com/opencontainers/distribution-spec/blob/main/spec.md#referrers-tag-schema).
+These entries are lists of referrers, not tags, so ORAS doesn't count them or restore them as tags.
+On restore, each repository receives only its own referrers.
 
 ## Restore the repository to another registry
 
@@ -122,7 +148,7 @@ Restore all tags and referrers from the tarball to a sample registry. Make sure 
 
 The target of `oras restore` is `<registry>[/<namespace>]`, not a repository. Each artifact is restored to `<registry>[/<namespace>]/<repository>`, where `<repository>` is the repository path recorded in the backup, and the source registry is dropped. In this example, `ghcr.io/chocolate-labs/oras-cli` is restored to `registry.example.com/backup/chocolate-labs/oras-cli`, so the target registry must allow nested repository paths.
 
-Backups created by earlier versions of ORAS record only tags. They are still restored to the given `<registry>/<repository>`.
+For backups created by earlier versions of ORAS, see [Upgrading from v1.4](#upgrading-from-v14).
 
 :::note
 If you want to test restoring content without pushing to the registry, use `--dry-run` to simulate the restore process without actually uploading any artifacts. It prints the source and target of each tag, so you can check where each one will be restored.
@@ -140,7 +166,21 @@ Pushed tag ghcr.io/chocolate-labs/oras-cli:v1.2.3-2 to registry.example.com/back
 Successfully restored 2 tag(s) to "registry.example.com/backup" in 31s
 ```
 
-List the image and its referrers in the registry to check its completeness: 
+To restore the tags without their referrers, add `--exclude-referrers`.
+
+Check that the restored image and its referrers are complete and intact:
+
+```bash
+oras check --include-referrers registry.example.com/backup/chocolate-labs/oras-cli:v1.2.3
+```
+
+```console
+...
+Checked 22 nodes: 22 verified, 0 failed
+Referrers: 5
+```
+
+List the referrers in the registry:
 
 ```bash
 oras discover registry.example.com/backup/chocolate-labs/oras-cli:v1.2.3
@@ -173,7 +213,13 @@ registry.example.com/backup/chocolate-labs/oras-cli@sha256:7ab47454c95a177cbbcce
 
 * Always use `--include-referrers` when supply chain artifacts exist.
 * Store backup files in versioned archives (e.g., `backup-2025-08-01.tar`).
-* Use `oras discover` before and after to validate referrer inclusion.
+* Use `oras check` after the backup and after the restore to verify the content. Add `--include-referrers` when you check a tag, and compare the number of referrers with the source.
+
+## Upgrading from v1.4
+
+* **`oras restore` takes a registry and an optional namespace.** The target was a repository in v1.4. It is now `<registry>[/<namespace>]`, and the repository path comes from the backup.
+* **Backups store full references.** A v1.5 backup records `ghcr.io/chocolate-labs/oras-cli:v1.2.3` in the `org.opencontainers.image.ref.name` annotation instead of `v1.2.3`. `--oci-layout oras-cli.tar:v1.2.3` therefore no longer finds the tag. Use `--oci-layout-path oras-cli.tar ghcr.io/chocolate-labs/oras-cli:v1.2.3` instead.
+* **Create v1.4 backups with referrers again.** A v1.4 backup records only tags, so you still restore it to `<registry>/<repository>`. It has no referrer lists, so v1.5 prints a warning and skips the referrers of its tags. If you need them, create the backup again with v1.5.
 
 For feedback and issues, visit: [github.com/oras-project/oras](https://github.com/oras-project/oras).
 
@@ -181,6 +227,7 @@ For additional details, see:
 
 * [User Scenarios](https://github.com/oras-project/oras/blob/main/docs/proposals/backup-restore-scenarios.md)
 * [Backup/Restore Proposal](https://github.com/oras-project/oras/blob/main/docs/proposals/backup-restore.md)
+* [Multi-Repository Backup/Restore Proposal](https://github.com/oras-project/oras/blob/main/docs/proposals/backup-restore-multi.md)
 
 
 
