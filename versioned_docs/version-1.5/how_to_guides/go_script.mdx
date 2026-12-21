@@ -30,12 +30,14 @@ func main() {
 	err := cmd.Execute()
 	fmt.Println(builder.String())
 	if err != nil {
-		fmt.Errorf("Failed to execute : %w", err)
-		os.Exit(-1)
+		fmt.Fprintf(os.Stderr, "Failed to execute: %v\n", err)
+		os.Exit(1)
 	}
 	os.Exit(0)
 }
 ```
+
+`oras.land/oras@v1.5.0` requires Go 1.27.4 or later.
 
 To run this example:
 ```
@@ -48,3 +50,38 @@ cat >main.go
 go mod tidy
 go run main.go
 ```
+
+## Reuse authentication across commands
+
+By default, each embedded command authenticates to the registry on its own.
+To let several commands reuse the same authentication tokens, create a context with `root.WithSharedAuthCache` and pass it to `ExecuteContext` for each command:
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"oras.land/oras/cmd/oras/root"
+)
+
+func main() {
+	ctx := root.WithSharedAuthCache(context.Background())
+	for _, args := range [][]string{
+		{"repo", "tags", "ghcr.io/oras-project/oras"},
+		{"resolve", "ghcr.io/oras-project/oras:v1.5.0"},
+	} {
+		cmd := root.New()
+		cmd.SetArgs(args)
+		if err := cmd.ExecuteContext(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to execute: %v\n", err)
+			os.Exit(1)
+		}
+	}
+}
+```
+
+Create a new context when the registry credentials change.
+`root.WithSharedAuthCache` is available since v1.4.0.
