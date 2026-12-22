@@ -25,25 +25,29 @@ import { addMinor, planMinor } from '../add-minor';
 const script = path.resolve(__dirname, '..', 'add-minor.js');
 const temporaryDirectories = [];
 
-function installation(v) {
+function installation(v, goMinimum = '1.26.7', goVersion = 'go1.26.11', gitCommit = 'c'.repeat(40)) {
   return [
     `This guide demonstrates the installation steps of ORAS CLI \`v${v}\` on different platforms.`,
     `VERSION="${v}"`,
     `winget install oras --version ${v}`,
     `set "VERSION=${v}"`,
+    `If you have [Go](https://go.dev/) ${goMinimum} or later installed, you can install ORAS CLI using \`go install\`:`,
     `go install oras.land/oras/cmd/oras@v${v}`,
     `docker run -it --rm -v $(pwd):/workspace ghcr.io/oras-project/oras:v${v} help`,
     `alias doras='docker run -it --rm -v $(pwd):/workspace ghcr.io/oras-project/oras:v${v}'`,
     `      version: ${v}`,
     `Version:        ${v}`,
+    `Go version:     ${goVersion}`,
+    `Git commit:     ${gitCommit}`,
     '',
   ].join('\n');
 }
 
 // What tools/release-samples.sh prints for the new release, and how the page
 // shows it. The day of the month is padded with a space, as gpg does.
-const samples = { digest: `sha256:${'b'.repeat(64)}`, signedAt: 1796269496, keyID: 'F44418110791EF37' };
+const samples = { digest: `sha256:${'b'.repeat(64)}`, signedAt: 1796269496, keyID: 'F44418110791EF37', goMinimum: '1.27.4', goVersion: 'go1.28', gitCommit: 'd'.repeat(40) };
 const updated = ['Thu Dec  3 03:44:56 2026 UTC', samples.digest];
+const updatedGo = [samples.goMinimum, samples.goVersion, samples.gitCommit];
 
 function verifying(v, signed = 'Tue Nov 17 14:47:11 2026 UTC', digest = `sha256:${'a'.repeat(64)}`) {
   return [
@@ -148,7 +152,7 @@ describe('addMinor', () => {
     expect(result.source).toBe('1.4');
     expect(JSON.parse(read(root, 'versions.json'))).toEqual(['1.5', '1.4', '1.3']);
     expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n1.5 1.5.0\n');
-    expect(docs(root, '1.5', 'installation.mdx')).toBe(installation('1.5.0'));
+    expect(docs(root, '1.5', 'installation.mdx')).toBe(installation('1.5.0', ...updatedGo));
     expect(docs(root, '1.5', 'how_to_guides/verifying_binaries.mdx')).toBe(verifying('1.5.0', ...updated));
     expect(docs(root, '1.5', 'how_to_guides/go_script.mdx')).toBe('go mod edit --require oras.land/oras@v1.5.0\n');
     expect(docs(root, '1.5', 'how_to_guides/registry_connections.mdx')).toBe('   "User-Agent": "oras/1.5.0"\n');
@@ -169,7 +173,7 @@ describe('addMinor', () => {
     ]);
 
     expect(addMinor(root, '1.5.0', samples)).toBeNull();
-    expect(docs(root, '1.5', 'installation.mdx')).toBe(installation('1.5.0'));
+    expect(docs(root, '1.5', 'installation.mdx')).toBe(installation('1.5.0', ...updatedGo));
   });
 
   it('promotes a preview whose pages still name the latest GA release', () => {
@@ -194,7 +198,7 @@ describe('addMinor', () => {
     expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n1.5 1.5.0\n');
     expect(existsSync(path.join(root, 'versioned_docs', 'version-1.5-preview'))).toBe(false);
     expect(existsSync(path.join(root, 'versioned_sidebars', 'version-1.5-preview-sidebars.json'))).toBe(false);
-    expect(docs(root, '1.5', 'installation.mdx')).toBe(installation('1.5.0'));
+    expect(docs(root, '1.5', 'installation.mdx')).toBe(installation('1.5.0', ...updatedGo));
     expect(docs(root, '1.5', 'how_to_guides/verifying_binaries.mdx')).toBe(verifying('1.5.0', ...updated));
     expect(docs(root, '1.5', 'how_to_guides/registry_connections.mdx')).toBe('   "User-Agent": "oras/1.5.0"\n');
     expect(docs(root, '1.5', 'how_to_guides/go_script.mdx')).toBe('go mod edit --require oras.land/oras@v1.5.0\n');
@@ -271,7 +275,7 @@ describe('addMinor', () => {
   it('fails without changing anything without the values of the release', () => {
     const root = makeSite();
 
-    expect(() => addMinor(root, '1.5.0')).toThrow('unexpected digest undefined for 1.5.0');
+    expect(() => addMinor(root, '1.5.0')).toThrow('unexpected go directive undefined for 1.5.0');
     expect(existsSync(path.join(root, 'versioned_docs', 'version-1.5'))).toBe(false);
     expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n');
     expect(read(root, 'src', 'components', 'ORAS_CLI', 'index.jsx')).toBe(jsx('1.4.0'));
