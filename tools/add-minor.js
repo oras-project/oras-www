@@ -25,12 +25,15 @@
 //                                          only as X.Y.1 is left out, and so
 //                                          is an older minor, so a skipped
 //                                          minor is not backfilled.
-//   node tools/add-minor.js <X.Y.0>        copies the latest docs, or promotes
+//   node tools/add-minor.js <X.Y.0> <samples>
+//                                          copies the latest docs, or promotes
 //                                          X.Y-preview, bumps the pinned
-//                                          versions, and prints
-//                                          {"source","leftovers"}. Prints an
-//                                          empty line when there is nothing
-//                                          to do.
+//                                          versions, updates the sample output,
+//                                          and prints {"source","leftovers"}.
+//                                          Prints an empty line when there is
+//                                          nothing to do. <samples> is the
+//                                          output of
+//                                          tools/release-samples.sh <X.Y.0>
 //
 // `leftovers` are lines in the new docs that still name the previous minor
 // (and, when a preview was promoted, the preview release). A person decides
@@ -136,8 +139,9 @@ function updatedMap(raw, minor, release, removeKey) {
 // addMinor copies the latest documented minor to X.Y, or promotes X.Y-preview
 // when that version exists. It returns null, and changes nothing, when X.Y is
 // already documented or is not newer than every documented minor. It throws,
-// before writing, when a pinned version cannot be rewritten.
-function addMinor(root, release) {
+// before writing, when a pinned version or the sample output cannot be
+// rewritten.
+function addMinor(root, release, samples) {
   if (!MINOR_RELEASE.test(release)) {
     throw new Error(`unexpected release ${JSON.stringify(release)}`);
   }
@@ -183,6 +187,7 @@ function addMinor(root, release) {
     homepageFrom: latestExact,
     extraFrom: promoting ? [sourceExact] : [],
     root,
+    samples,
     versionLabel: latest,
   });
 
@@ -229,7 +234,7 @@ if (require.main === module) {
   if (command === 'plan') {
     console.log(JSON.stringify(planMinor(process.cwd(), rest)));
   } else {
-    const result = addMinor(process.cwd(), command);
+    const result = addMinor(process.cwd(), command, JSON.parse(rest[0] || '{}'));
     console.log(result ? JSON.stringify(result) : '');
   }
 }

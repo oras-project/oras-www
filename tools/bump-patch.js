@@ -23,10 +23,13 @@
 //   node tools/bump-patch.js plan <tag>...  prints, as a JSON array, the newest
 //                                           new patch release of each documented
 //                                           minor version among the tags
-//   node tools/bump-patch.js <X.Y.Z>        updates versions-map and the pinned
-//                                           versions, and prints the previous
-//                                           patch, or an empty line when there
-//                                           is nothing to do
+//   node tools/bump-patch.js <X.Y.Z> <samples>
+//                                           updates versions-map, the pinned
+//                                           versions and the sample output, and
+//                                           prints the previous patch, or an
+//                                           empty line when there is nothing to
+//                                           do. <samples> is the output of
+//                                           tools/release-samples.sh <X.Y.Z>
 //
 // Run it from the repository root.
 
@@ -63,6 +66,38 @@ const PINS = {
 // The install snippet on the home page, which follows the latest minor.
 const HOMEPAGE = path.join('src', 'components', 'ORAS_CLI', 'index.jsx');
 const HOMEPAGE_PINS = [['VERSION=\\"', '\\"']];
+
+const VERIFYING = path.join('how_to_guides', 'verifying_binaries.mdx');
+
+// gpg's date format, in UTC: "Mon Sep  8 04:49:30 2025 UTC".
+function formatSignedAt(seconds) {
+  const [weekday, day, month, year, time] = new Date(seconds * 1000).toUTCString().replace(',', '').split(' ');
+  return `${weekday} ${month} ${day.replace(/^0/, ' ')} ${time} ${year} UTC`;
+}
+
+// rewriteVerifySample puts the release's digest and signature time in the
+// sample output of verifying_binaries.mdx. The lines are found by the commands
+// of that release, so the expired key example keeps its own signature time.
+function rewriteVerifySample(text, release, { digest, signedAt } = {}) {
+  if (!/^sha256:[0-9a-f]{64}$/.test(digest || '')) {
+    throw new Error(`unexpected digest ${JSON.stringify(digest)} for ${release}`);
+  }
+  if (!Number.isSafeInteger(signedAt) || signedAt <= 0) {
+    throw new Error(`unexpected signature time ${JSON.stringify(signedAt)} for ${release}`);
+  }
+  const checksums = `oras_${release}_checksums.txt`;
+  const samples = [
+    [`$ gpg --verify ${checksums}.asc ${checksums}\ngpg: Signature made `, '.+', '\n', formatSignedAt(signedAt)],
+    ['\nLoaded digest ', 'sha256:[0-9a-f]{64}', ` for file://oras_${release}_linux_amd64.tar.gz\n`, digest],
+  ];
+  return samples.reduce((updated, [before, value, after, replacement]) => {
+    const parts = updated.split(new RegExp(`(?<=${escapeRegExp(before)})${value}(?=${escapeRegExp(after)})`));
+    if (parts.length !== 2) {
+      throw new Error(`expected one sample in ${VERIFYING} after ${JSON.stringify(before.trim())}, found ${parts.length - 1}`);
+    }
+    return parts.join(replacement);
+  }, text);
+}
 
 // Lines that may keep the previous patch because they describe when something
 // changed, not which release to install.
@@ -129,10 +164,11 @@ function walk(directory) {
 // known pins moved from `previous` to `release`. `extraFrom` lists other
 // releases those same pins may still name, such as a preview's beta. When
 // `homepage` is set, that file is moved from `homepageFrom` (defaults to
-// `previous`) to `release`. It reads every page and throws, before any caller
-// writes, when a version it replaced is still somewhere that is not a known
-// pin or a history line.
-function rewritePins(docs, previous, release, { homepage, homepageFrom = previous, extraFrom = [], root, versionLabel } = {}) {
+// `previous`) to `release`. `samples` holds the release's values for the sample
+// output. It reads every page and throws, before any caller writes, when a
+// version it replaced is still somewhere that is not a known pin or a history
+// line, or when the sample output can't be updated.
+function rewritePins(docs, previous, release, { homepage, homepageFrom = previous, extraFrom = [], root, samples, versionLabel } = {}) {
   if (!root) {
     throw new Error('root is required');
   }
@@ -161,6 +197,8 @@ function rewritePins(docs, previous, release, { homepage, homepageFrom = previou
     }
     changed.set(file, updated);
   }
+  const verifying = path.join(docs, VERIFYING);
+  changed.set(verifying, rewriteVerifySample(changed.get(verifying) || '', release, samples));
 
   const leftovers = [];
   let label = previous;
@@ -199,8 +237,8 @@ function bumpPins(docs, previous, release, options) {
 // returns the previous patch. It returns an empty string, and changes nothing,
 // when X.Y is not documented or already documents X.Y.Z or a newer patch. It
 // throws, before writing anything, when the previous patch is left anywhere
-// other than a history line.
-function bumpPatch(root, release) {
+// other than a history line, or when the sample output can't be updated.
+function bumpPatch(root, release, samples) {
   if (!RELEASE.test(release)) {
     throw new Error(`unexpected release ${JSON.stringify(release)}`);
   }
@@ -214,7 +252,7 @@ function bumpPatch(root, release) {
   const docs = path.join(root, 'versioned_docs', `version-${version}`);
   // The homepage follows the latest release; preview versions don't count.
   const homepage = versions.find((v) => !v.endsWith('-preview')) === version ? path.join(root, HOMEPAGE) : undefined;
-  bumpPins(docs, previous, release, { homepage, root, versionLabel: version });
+  bumpPins(docs, previous, release, { homepage, root, samples, versionLabel: version });
 
   const mapFile = path.join(root, 'versions-map');
   const lines = fs.readFileSync(mapFile, 'utf8').split('\n');
@@ -230,7 +268,7 @@ if (require.main === module) {
   if (command === 'plan') {
     console.log(JSON.stringify(planPatches(process.cwd(), rest)));
   } else {
-    console.log(bumpPatch(process.cwd(), command));
+    console.log(bumpPatch(process.cwd(), command, JSON.parse(rest[0] || '{}')));
   }
 }
 
