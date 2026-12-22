@@ -42,13 +42,25 @@ function installation(v) {
   ].join('\n');
 }
 
-function verifying(v) {
+// What tools/release-samples.sh prints for the new release, and how the page
+// shows it. The day of the month is padded with a space, as gpg does.
+const samples = { digest: `sha256:${'b'.repeat(64)}`, signedAt: 1796269496, keyID: 'F44418110791EF37' };
+const updated = ['Thu Dec  3 03:44:56 2026 UTC', samples.digest];
+
+function verifying(v, signed = 'Tue Nov 17 14:47:11 2026 UTC', digest = `sha256:${'a'.repeat(64)}`) {
   return [
     `The following steps use \`v${v}\` on \`linux_amd64\` as an example. Replace the`,
     `$ gpg --verify oras_${v}_checksums.txt.asc oras_${v}_checksums.txt`,
+    `gpg: Signature made ${signed}`,
+    'gpg:                using EDDSA key C6FC42F0DE84A345FAADB742F44418110791EF37',
     `oras_${v}_linux_amd64.tar.gz: OK`,
+    `$ gh attestation verify oras_${v}_linux_amd64.tar.gz --repo oras-project/oras`,
+    `Loaded digest ${digest} for file://oras_${v}_linux_amd64.tar.gz`,
     `  - Build workflow:. .github/workflows/release-github.yml@refs/tags/v${v}`,
     `\`--source-ref refs/tags/v${v}\`. The command fails if the file was built from`,
+    '$ gpg --verify oras_1.3.0_checksums.txt.asc oras_1.3.0_checksums.txt',
+    'gpg: Signature made Mon Sep  8 04:49:30 2025 UTC',
+    'gpg:                using ECDSA key 3E94D52AFA465877CAEA79F1E8052EA17ECB9A6C',
     '',
   ].join('\n');
 }
@@ -121,10 +133,10 @@ describe('bumpPatch', () => {
   it('replaces the pinned versions and keeps the history lines', () => {
     const root = makeSite();
 
-    expect(bumpPatch(root, '1.4.1')).toBe('1.4.0');
+    expect(bumpPatch(root, '1.4.1', samples)).toBe('1.4.0');
     expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.1\n');
     expect(docs(root, '1.4', 'installation.mdx')).toBe(installation('1.4.1'));
-    expect(docs(root, '1.4', 'how_to_guides/verifying_binaries.mdx')).toBe(verifying('1.4.1'));
+    expect(docs(root, '1.4', 'how_to_guides/verifying_binaries.mdx')).toBe(verifying('1.4.1', ...updated));
     expect(docs(root, '1.4', 'how_to_guides/go_script.mdx')).toBe('go mod edit --require oras.land/oras@v1.4.1\n');
     expect(docs(root, '1.4', 'how_to_guides/registry_connections.mdx')).toBe('   "User-Agent": "oras/1.4.1"\n');
     expect(docs(root, '1.4', 'how_to_guides/containers_config.mdx')).toBe(history('1.4.0'));
@@ -138,7 +150,7 @@ describe('bumpPatch', () => {
     const root = makeSite();
     writeFileSync(path.join(root, 'src', 'components', 'ORAS_CLI', 'index.jsx'), jsx('1.3.6'));
 
-    expect(() => bumpPatch(root, '1.4.1')).toThrow('does not install 1.4.0');
+    expect(() => bumpPatch(root, '1.4.1', samples)).toThrow('does not install 1.4.0');
     expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n');
     expect(docs(root, '1.4', 'installation.mdx')).toBe(installation('1.4.0'));
   });
@@ -147,7 +159,7 @@ describe('bumpPatch', () => {
     const root = makeSite({ versions: ['1.5-preview', '1.4'], map: '1.4 1.4.0\n1.5-preview 1.5.0-beta.1\n' });
     writeFileSync(path.join(root, 'src', 'components', 'ORAS_CLI', 'index.jsx'), jsx('1.4.0'));
 
-    expect(bumpPatch(root, '1.4.1')).toBe('1.4.0');
+    expect(bumpPatch(root, '1.4.1', samples)).toBe('1.4.0');
     expect(read(root, 'src', 'components', 'ORAS_CLI', 'index.jsx')).toBe(jsx('1.4.1'));
   });
 
@@ -156,7 +168,7 @@ describe('bumpPatch', () => {
     // Even when the homepage still names that minor's release.
     writeFileSync(path.join(root, 'src', 'components', 'ORAS_CLI', 'index.jsx'), jsx('1.3.6'));
 
-    expect(bumpPatch(root, '1.3.7')).toBe('1.3.6');
+    expect(bumpPatch(root, '1.3.7', samples)).toBe('1.3.6');
     expect(docs(root, '1.3', 'installation.mdx')).toBe(installation('1.3.7'));
     expect(read(root, 'src', 'components', 'ORAS_CLI', 'index.jsx')).toBe(jsx('1.3.6'));
   });
@@ -165,18 +177,18 @@ describe('bumpPatch', () => {
     const root = makeSite({ versions: ['1.4'], map: '1.4 1.4.0\n' });
     writeFileSync(path.join(root, 'versions-map'), '1.3 1.3.6\n1.4 1.4.0\n');
 
-    expect(bumpPatch(root, '1.3.7')).toBe('');
+    expect(bumpPatch(root, '1.3.7', samples)).toBe('');
     expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n');
   });
 
   it('changes nothing when the patch is documented, older, or of an undocumented minor', () => {
     const root = makeSite();
-    bumpPatch(root, '1.4.1');
+    bumpPatch(root, '1.4.1', samples);
     const before = docs(root, '1.4', 'installation.mdx') + read(root, 'versions-map');
 
-    expect(bumpPatch(root, '1.4.1')).toBe('');
-    expect(bumpPatch(root, '1.4.0')).toBe('');
-    expect(bumpPatch(root, '1.5.0')).toBe('');
+    expect(bumpPatch(root, '1.4.1', samples)).toBe('');
+    expect(bumpPatch(root, '1.4.0', samples)).toBe('');
+    expect(bumpPatch(root, '1.5.0', samples)).toBe('');
     expect(docs(root, '1.4', 'installation.mdx') + read(root, 'versions-map')).toBe(before);
   });
 
@@ -185,7 +197,7 @@ describe('bumpPatch', () => {
     const page = path.join(root, 'versioned_docs', 'version-1.4', 'how_to_guides', 'new_guide.mdx');
     writeFileSync(page, 'Pull ghcr.io/example/tool:1.4.0 first.\n');
 
-    expect(() => bumpPatch(root, '1.4.1')).toThrow(
+    expect(() => bumpPatch(root, '1.4.1', samples)).toThrow(
       'version-1.4/how_to_guides/new_guide.mdx:1: Pull ghcr.io/example/tool:1.4.0 first.',
     );
     expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n');
@@ -197,16 +209,47 @@ describe('bumpPatch', () => {
     const page = path.join(root, 'versioned_docs', 'version-1.4', 'how_to_guides', 'go_script.mdx');
     writeFileSync(page, 'go mod edit --require oras.land/oras@v1.4.1\nSee v1.4.12 and v11.4.1 for later changes.\n');
 
-    expect(bumpPatch(root, '1.4.2')).toBe('1.4.1');
+    expect(bumpPatch(root, '1.4.2', samples)).toBe('1.4.1');
     expect(docs(root, '1.4', 'how_to_guides/go_script.mdx')).toBe(
       'go mod edit --require oras.land/oras@v1.4.2\nSee v1.4.12 and v11.4.1 for later changes.\n',
     );
   });
 
+  it('fails without changing anything when a sample line is missing or repeated', () => {
+    const root = makeSite();
+    const page = path.join(root, 'versioned_docs', 'version-1.4', 'how_to_guides', 'verifying_binaries.mdx');
+    for (const broken of [
+      verifying('1.4.0').replace(/^Loaded digest .*\n/m, ''),
+      verifying('1.4.0').replace(/^gpg: Signature made .*\n/m, ''),
+      verifying('1.4.0') + verifying('1.4.0'),
+    ]) {
+      writeFileSync(page, broken);
+
+      expect(() => bumpPatch(root, '1.4.1', samples)).toThrow('expected one sample in how_to_guides/verifying_binaries.mdx');
+      expect(readFileSync(page, 'utf8')).toBe(broken);
+      expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n');
+      expect(docs(root, '1.4', 'installation.mdx')).toBe(installation('1.4.0'));
+    }
+  });
+
+  it.each([
+    ['no values', undefined, 'unexpected digest undefined for 1.4.1'],
+    ['an empty digest', { ...samples, digest: '' }, 'unexpected digest "" for 1.4.1'],
+    ['a digest with more text', { ...samples, digest: `${samples.digest} x` }, 'unexpected digest'],
+    ['no signature time', { digest: samples.digest }, 'unexpected signature time undefined for 1.4.1'],
+    ['a signature time that is not a number', { ...samples, signedAt: '1796269496' }, 'unexpected signature time "1796269496"'],
+  ])('fails without changing anything with %s', (_, values, message) => {
+    const root = makeSite();
+
+    expect(() => bumpPatch(root, '1.4.1', values)).toThrow(message);
+    expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n');
+    expect(docs(root, '1.4', 'installation.mdx')).toBe(installation('1.4.0'));
+  });
+
   it('rejects a release that is not major.minor.patch', () => {
     const root = makeSite();
-    expect(() => bumpPatch(root, '1.4.1-rc.1')).toThrow('unexpected release "1.4.1-rc.1"');
-    expect(() => bumpPatch(root, '../1.4.1')).toThrow('unexpected release "../1.4.1"');
+    expect(() => bumpPatch(root, '1.4.1-rc.1', samples)).toThrow('unexpected release "1.4.1-rc.1"');
+    expect(() => bumpPatch(root, '../1.4.1', samples)).toThrow('unexpected release "../1.4.1"');
   });
 });
 
@@ -219,7 +262,7 @@ describe('command line', () => {
     expect(plan.status).toBe(0);
     expect(plan.stdout).toBe('["1.4.1"]\n');
 
-    const bump = run('1.4.1');
+    const bump = run('1.4.1', JSON.stringify(samples));
     expect(bump.status).toBe(0);
     expect(bump.stdout).toBe('1.4.0\n');
   });

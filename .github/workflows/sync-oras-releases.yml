@@ -218,13 +218,25 @@ jobs:
           go-version-file: tools/genclidoc/go.mod
           cache: false
 
+      # Its own step, so GH_TOKEN is not in the environment of the oras code
+      # that the next step runs.
+      - name: Read the sample values from the release
+        id: samples
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
+        run: |
+          samples=$(./tools/release-samples.sh "$RELEASE")
+          echo "samples=${samples}" >> "$GITHUB_OUTPUT"
+
       - name: Update the docs
         env:
           RELEASE: ${{ matrix.release }}
+          SAMPLES: ${{ steps.samples.outputs.samples }}
           # A release may need a newer Go than setup-go installed.
           GOTOOLCHAIN: auto
         run: |
-          node tools/bump-patch.js "$RELEASE"
+          node tools/bump-patch.js "$RELEASE" "$SAMPLES"
           minor="${RELEASE%.*}"
           ./tools/genclidoc/refresh.sh "$minor"
           git add -A
@@ -270,13 +282,28 @@ jobs:
         with:
           persist-credentials: false
 
+      # Its own step, so GH_TOKEN is not in the environment of the oras code
+      # that the next step runs.
+      - name: Read the sample values from the release
+        id: samples
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
+        run: |
+          samples=$(./tools/release-samples.sh "$RELEASE")
+          echo "samples=${samples}" >> "$GITHUB_OUTPUT"
+
       - name: Update the docs
         id: update
         env:
           RELEASE: ${{ matrix.release }}
+          SAMPLES: ${{ steps.samples.outputs.samples }}
         run: |
-          previous=$(node tools/bump-patch.js "$RELEASE")
+          previous=$(node tools/bump-patch.js "$RELEASE" "$SAMPLES")
           minor="${RELEASE%.*}"
+          # The three lines from the gpg command to the signing key.
+          signature=$(grep -A2 -F "gpg --verify oras_${RELEASE}_checksums.txt.asc" "versioned_docs/version-${minor}/how_to_guides/verifying_binaries.mdx")
+          key_id=$(jq -r .keyID <<<"$SAMPLES")
           commands="versioned_docs/version-${minor}/commands"
           git add -A -- versions-map "versioned_docs/version-${minor}" src/components/ORAS_CLI/index.jsx
 
@@ -309,6 +336,7 @@ jobs:
             echo
             echo "- \`versions-map\`: ${minor} → ${RELEASE}"
             echo "- Pinned versions in \`versioned_docs/version-${minor}/\` bumped by \`tools/bump-patch.js\`"
+            echo "- Digest and signature time in \`how_to_guides/verifying_binaries.mdx\` read from the release"
             echo "- Command reference regenerated with \`tools/genclidoc/refresh.sh ${minor}\`"
             echo
             echo "### Command reference changes"
@@ -334,7 +362,9 @@ jobs:
             echo "### Still needs a person"
             echo
             echo "- the sample \`oras version\` output (Git commit, Go version) and the \"Go X or later\" line in \`installation.mdx\`"
-            echo "- the \`gpg --verify\` signature time and the \`gh attestation verify\` digest in \`how_to_guides/verifying_binaries.mdx\`"
+            if [[ "$signature" != *"$key_id" ]]; then
+              echo "- the signing key in \`how_to_guides/verifying_binaries.mdx\`: v${RELEASE} is signed with \`${key_id}\`, which is not the key on the page"
+            fi
             echo "- that WinGet and setup-oras already offer v${RELEASE}"
             echo
             echo "Push those fixes to this PR. The daily run leaves it alone until a newer ${minor} patch is released or it has a merge conflict; either rebuilds it from main and drops pushed commits. If this PR is closed without merging, the next run opens it again."
@@ -448,13 +478,25 @@ jobs:
           go-version-file: tools/genclidoc/go.mod
           cache: false
 
+      # Its own step, so GH_TOKEN is not in the environment of the oras code
+      # that the next step runs.
+      - name: Read the sample values from the release
+        id: samples
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
+        run: |
+          samples=$(./tools/release-samples.sh "$RELEASE")
+          echo "samples=${samples}" >> "$GITHUB_OUTPUT"
+
       - name: Update the docs
         env:
           RELEASE: ${{ matrix.release }}
+          SAMPLES: ${{ steps.samples.outputs.samples }}
           GOTOOLCHAIN: auto
         run: |
           set -euo pipefail
-          result=$(node tools/add-minor.js "$RELEASE")
+          result=$(node tools/add-minor.js "$RELEASE" "$SAMPLES")
           if [[ -z "$result" ]]; then
             echo "::error::${RELEASE} did not add a docs version."
             exit 1
@@ -504,19 +546,34 @@ jobs:
         with:
           persist-credentials: false
 
+      # Its own step, so GH_TOKEN is not in the environment of the oras code
+      # that the next step runs.
+      - name: Read the sample values from the release
+        id: samples
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
+        run: |
+          samples=$(./tools/release-samples.sh "$RELEASE")
+          echo "samples=${samples}" >> "$GITHUB_OUTPUT"
+
       - name: Update the docs
         id: update
         env:
           RELEASE: ${{ matrix.release }}
+          SAMPLES: ${{ steps.samples.outputs.samples }}
         run: |
           set -euo pipefail
-          result=$(node tools/add-minor.js "$RELEASE")
+          result=$(node tools/add-minor.js "$RELEASE" "$SAMPLES")
           if [[ -z "$result" ]]; then
             echo "::error::${RELEASE} did not add a docs version."
             exit 1
           fi
           minor="${RELEASE%.*}"
           copied_from=$(jq -r '.source' <<<"$result")
+          # The three lines from the gpg command to the signing key.
+          signature=$(grep -A2 -F "gpg --verify oras_${RELEASE}_checksums.txt.asc" "versioned_docs/version-${minor}/how_to_guides/verifying_binaries.mdx")
+          key_id=$(jq -r .keyID <<<"$SAMPLES")
           jq -r '.leftovers[]' <<<"$result" > "${RUNNER_TEMP}/leftovers.txt"
           # versioned_docs, not only the new tree, so promoting a preview also
           # stages the removal of version-X.Y-preview.
@@ -560,6 +617,7 @@ jobs:
             echo "- \`versions-map\`: ${minor} → ${RELEASE}"
             echo "- \`versioned_docs/version-${minor}/\` and \`versioned_sidebars/version-${minor}-sidebars.json\`"
             echo "- Pinned versions and the homepage install snippet bumped with the same pins as \`tools/bump-patch.js\`"
+            echo "- Digest and signature time in \`how_to_guides/verifying_binaries.mdx\` read from the release"
             echo "- Command reference regenerated with \`tools/genclidoc/refresh.sh ${minor}\`"
             echo
             echo "### Command reference changes"
@@ -590,7 +648,9 @@ jobs:
             echo "### Still needs a person"
             echo
             echo "- the sample \`oras version\` output (Git commit, Go version) and the \"Go X or later\" line in \`installation.mdx\`"
-            echo "- the \`gpg --verify\` signature time and the \`gh attestation verify\` digest in \`how_to_guides/verifying_binaries.mdx\`"
+            if [[ "$signature" != *"$key_id" ]]; then
+              echo "- the signing key in \`how_to_guides/verifying_binaries.mdx\`: v${RELEASE} is signed with \`${key_id}\`, which is not the key on the page"
+            fi
             echo "- that WinGet and setup-oras already offer v${RELEASE}"
             echo "- pages that describe new features (for example experimental flags, or a new guide)"
             echo "- the release blog post, which stays manual"

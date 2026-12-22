@@ -40,13 +40,25 @@ function installation(v) {
   ].join('\n');
 }
 
-function verifying(v) {
+// What tools/release-samples.sh prints for the new release, and how the page
+// shows it. The day of the month is padded with a space, as gpg does.
+const samples = { digest: `sha256:${'b'.repeat(64)}`, signedAt: 1796269496, keyID: 'F44418110791EF37' };
+const updated = ['Thu Dec  3 03:44:56 2026 UTC', samples.digest];
+
+function verifying(v, signed = 'Tue Nov 17 14:47:11 2026 UTC', digest = `sha256:${'a'.repeat(64)}`) {
   return [
     `The following steps use \`v${v}\` on \`linux_amd64\` as an example. Replace the`,
     `$ gpg --verify oras_${v}_checksums.txt.asc oras_${v}_checksums.txt`,
+    `gpg: Signature made ${signed}`,
+    'gpg:                using EDDSA key C6FC42F0DE84A345FAADB742F44418110791EF37',
     `oras_${v}_linux_amd64.tar.gz: OK`,
+    `$ gh attestation verify oras_${v}_linux_amd64.tar.gz --repo oras-project/oras`,
+    `Loaded digest ${digest} for file://oras_${v}_linux_amd64.tar.gz`,
     `  - Build workflow:. .github/workflows/release-github.yml@refs/tags/v${v}`,
     `\`--source-ref refs/tags/v${v}\`. The command fails if the file was built from`,
+    '$ gpg --verify oras_1.3.0_checksums.txt.asc oras_1.3.0_checksums.txt',
+    'gpg: Signature made Mon Sep  8 04:49:30 2025 UTC',
+    'gpg:                using ECDSA key 3E94D52AFA465877CAEA79F1E8052EA17ECB9A6C',
     '',
   ].join('\n');
 }
@@ -131,13 +143,13 @@ describe('addMinor', () => {
   it('copies the latest docs, bumps pins and the homepage, and keeps history lines', () => {
     const root = makeSite();
 
-    const result = addMinor(root, '1.5.0');
+    const result = addMinor(root, '1.5.0', samples);
 
     expect(result.source).toBe('1.4');
     expect(JSON.parse(read(root, 'versions.json'))).toEqual(['1.5', '1.4', '1.3']);
     expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n1.5 1.5.0\n');
     expect(docs(root, '1.5', 'installation.mdx')).toBe(installation('1.5.0'));
-    expect(docs(root, '1.5', 'how_to_guides/verifying_binaries.mdx')).toBe(verifying('1.5.0'));
+    expect(docs(root, '1.5', 'how_to_guides/verifying_binaries.mdx')).toBe(verifying('1.5.0', ...updated));
     expect(docs(root, '1.5', 'how_to_guides/go_script.mdx')).toBe('go mod edit --require oras.land/oras@v1.5.0\n');
     expect(docs(root, '1.5', 'how_to_guides/registry_connections.mdx')).toBe('   "User-Agent": "oras/1.5.0"\n');
     expect(docs(root, '1.5', 'how_to_guides/containers_config.mdx')).toBe(
@@ -156,7 +168,7 @@ describe('addMinor', () => {
       'versioned_docs/version-1.5/how_to_guides/containers_config.mdx:4: In ORAS CLI v1.4.0, `$HOME/.config/containers/registries.conf` is an exception.',
     ]);
 
-    expect(addMinor(root, '1.5.0')).toBeNull();
+    expect(addMinor(root, '1.5.0', samples)).toBeNull();
     expect(docs(root, '1.5', 'installation.mdx')).toBe(installation('1.5.0'));
   });
 
@@ -175,7 +187,7 @@ describe('addMinor', () => {
     const kept = `Support is experimental in ORAS CLI v1.4.\nStarting with v1.5.0-beta.1, the preview read the same files.\n${history('1.4.0')}`;
     writeFileSync(preview('how_to_guides', 'containers_config.mdx'), kept);
 
-    const result = addMinor(root, '1.5.0');
+    const result = addMinor(root, '1.5.0', samples);
 
     expect(result.source).toBe('1.5-preview');
     expect(JSON.parse(read(root, 'versions.json'))).toEqual(['1.5', '1.4', '1.3']);
@@ -183,7 +195,7 @@ describe('addMinor', () => {
     expect(existsSync(path.join(root, 'versioned_docs', 'version-1.5-preview'))).toBe(false);
     expect(existsSync(path.join(root, 'versioned_sidebars', 'version-1.5-preview-sidebars.json'))).toBe(false);
     expect(docs(root, '1.5', 'installation.mdx')).toBe(installation('1.5.0'));
-    expect(docs(root, '1.5', 'how_to_guides/verifying_binaries.mdx')).toBe(verifying('1.5.0'));
+    expect(docs(root, '1.5', 'how_to_guides/verifying_binaries.mdx')).toBe(verifying('1.5.0', ...updated));
     expect(docs(root, '1.5', 'how_to_guides/registry_connections.mdx')).toBe('   "User-Agent": "oras/1.5.0"\n');
     expect(docs(root, '1.5', 'how_to_guides/go_script.mdx')).toBe('go mod edit --require oras.land/oras@v1.5.0\n');
     expect(docs(root, '1.5', 'how_to_guides/containers_config.mdx')).toBe(kept);
@@ -214,7 +226,7 @@ describe('addMinor', () => {
     );
     const before = read(root, 'versions.json') + read(root, 'versions-map');
 
-    expect(() => addMinor(root, '1.5.0')).toThrow('1.4.0 is still in places');
+    expect(() => addMinor(root, '1.5.0', samples)).toThrow('1.4.0 is still in places');
     expect(before).toBe(read(root, 'versions.json') + read(root, 'versions-map'));
     expect(existsSync(path.join(root, 'versioned_docs', 'version-1.5-preview'))).toBe(true);
     expect(existsSync(path.join(root, 'versioned_docs', 'version-1.5'))).toBe(false);
@@ -225,9 +237,9 @@ describe('addMinor', () => {
     const root = makeSite();
     const before = read(root, 'versions.json') + read(root, 'versions-map') + docs(root, '1.4', 'installation.mdx');
 
-    expect(addMinor(root, '1.4.0')).toBeNull();
-    expect(addMinor(root, '1.3.0')).toBeNull();
-    expect(addMinor(root, '1.2.0')).toBeNull();
+    expect(addMinor(root, '1.4.0', samples)).toBeNull();
+    expect(addMinor(root, '1.3.0', samples)).toBeNull();
+    expect(addMinor(root, '1.2.0', samples)).toBeNull();
     expect(read(root, 'versions.json') + read(root, 'versions-map') + docs(root, '1.4', 'installation.mdx')).toBe(before);
     expect(existsSync(path.join(root, 'versioned_docs', 'version-1.2'))).toBe(false);
   });
@@ -240,7 +252,7 @@ describe('addMinor', () => {
     );
     const before = read(root, 'versions.json') + read(root, 'versions-map');
 
-    expect(() => addMinor(root, '1.5.0')).toThrow('version-1.4/how_to_guides/new_guide.mdx:1: Pull ghcr.io/example/tool:1.4.0 first.');
+    expect(() => addMinor(root, '1.5.0', samples)).toThrow('version-1.4/how_to_guides/new_guide.mdx:1: Pull ghcr.io/example/tool:1.4.0 first.');
     expect(read(root, 'versions.json') + read(root, 'versions-map')).toBe(before);
     expect(existsSync(path.join(root, 'versioned_docs', 'version-1.5'))).toBe(false);
     expect(existsSync(path.join(root, 'versioned_sidebars', 'version-1.5-sidebars.json'))).toBe(false);
@@ -251,17 +263,26 @@ describe('addMinor', () => {
     const root = makeSite();
     writeFileSync(path.join(root, 'src', 'components', 'ORAS_CLI', 'index.jsx'), jsx('1.3.6'));
 
-    expect(() => addMinor(root, '1.5.0')).toThrow('does not install 1.4.0');
+    expect(() => addMinor(root, '1.5.0', samples)).toThrow('does not install 1.4.0');
     expect(existsSync(path.join(root, 'versioned_docs', 'version-1.5'))).toBe(false);
     expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n');
+  });
+
+  it('fails without changing anything without the values of the release', () => {
+    const root = makeSite();
+
+    expect(() => addMinor(root, '1.5.0')).toThrow('unexpected digest undefined for 1.5.0');
+    expect(existsSync(path.join(root, 'versioned_docs', 'version-1.5'))).toBe(false);
+    expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n');
+    expect(read(root, 'src', 'components', 'ORAS_CLI', 'index.jsx')).toBe(jsx('1.4.0'));
   });
 
   it('rejects a release that is not X.Y.0', () => {
     const root = makeSite();
 
-    expect(() => addMinor(root, '1.5.1')).toThrow('unexpected release "1.5.1"');
-    expect(() => addMinor(root, '1.5.0-rc.1')).toThrow('unexpected release "1.5.0-rc.1"');
-    expect(() => addMinor(root, '../1.5.0')).toThrow('unexpected release "../1.5.0"');
+    expect(() => addMinor(root, '1.5.1', samples)).toThrow('unexpected release "1.5.1"');
+    expect(() => addMinor(root, '1.5.0-rc.1', samples)).toThrow('unexpected release "1.5.0-rc.1"');
+    expect(() => addMinor(root, '../1.5.0', samples)).toThrow('unexpected release "../1.5.0"');
     expect(existsSync(path.join(root, 'versioned_docs', 'version-1.5'))).toBe(false);
   });
 });
@@ -275,7 +296,7 @@ describe('command line', () => {
     expect(plan.status).toBe(0);
     expect(plan.stdout).toBe('["1.5.0"]\n');
 
-    const add = run('1.5.0');
+    const add = run('1.5.0', JSON.stringify(samples));
     expect(add.status).toBe(0);
     expect(JSON.parse(add.stdout)).toMatchObject({ source: '1.4' });
 
