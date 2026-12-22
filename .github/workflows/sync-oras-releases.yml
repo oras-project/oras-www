@@ -336,7 +336,7 @@ jobs:
             echo
             echo "- \`versions-map\`: ${minor} → ${RELEASE}"
             echo "- Pinned versions in \`versioned_docs/version-${minor}/\` bumped by \`tools/bump-patch.js\`"
-            echo "- Digest and signature time in \`how_to_guides/verifying_binaries.mdx\` read from the release"
+            echo "- Digest and signature time in \`how_to_guides/verifying_binaries.mdx\`, and Go versions and commit in \`installation.mdx\`, read from the release"
             echo "- Command reference regenerated with \`tools/genclidoc/refresh.sh ${minor}\`"
             echo
             echo "### Command reference changes"
@@ -361,7 +361,6 @@ jobs:
             echo
             echo "### Still needs a person"
             echo
-            echo "- the sample \`oras version\` output (Git commit, Go version) and the \"Go X or later\" line in \`installation.mdx\`"
             if [[ "$signature" != *"$key_id" ]]; then
               echo "- the signing key in \`how_to_guides/verifying_binaries.mdx\`: v${RELEASE} is signed with \`${key_id}\`, which is not the key on the page"
             fi
@@ -617,7 +616,7 @@ jobs:
             echo "- \`versions-map\`: ${minor} → ${RELEASE}"
             echo "- \`versioned_docs/version-${minor}/\` and \`versioned_sidebars/version-${minor}-sidebars.json\`"
             echo "- Pinned versions and the homepage install snippet bumped with the same pins as \`tools/bump-patch.js\`"
-            echo "- Digest and signature time in \`how_to_guides/verifying_binaries.mdx\` read from the release"
+            echo "- Digest and signature time in \`how_to_guides/verifying_binaries.mdx\`, and Go versions and commit in \`installation.mdx\`, read from the release"
             echo "- Command reference regenerated with \`tools/genclidoc/refresh.sh ${minor}\`"
             echo
             echo "### Command reference changes"
@@ -647,7 +646,6 @@ jobs:
             echo
             echo "### Still needs a person"
             echo
-            echo "- the sample \`oras version\` output (Git commit, Go version) and the \"Go X or later\" line in \`installation.mdx\`"
             if [[ "$signature" != *"$key_id" ]]; then
               echo "- the signing key in \`how_to_guides/verifying_binaries.mdx\`: v${RELEASE} is signed with \`${key_id}\`, which is not the key on the page"
             fi

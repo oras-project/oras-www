@@ -67,7 +67,21 @@ const PINS = {
 const HOMEPAGE = path.join('src', 'components', 'ORAS_CLI', 'index.jsx');
 const HOMEPAGE_PINS = [['VERSION=\\"', '\\"']];
 
+const INSTALLATION = 'installation.mdx';
 const VERIFYING = path.join('how_to_guides', 'verifying_binaries.mdx');
+
+// replaceSamples replaces each sample, given as the text before it, a pattern
+// for its value, the text after it and the new value. It throws unless each one
+// is in `text` exactly once.
+function replaceSamples(text, page, samples) {
+  return samples.reduce((updated, [before, value, after, replacement]) => {
+    const parts = updated.split(new RegExp(`(?<=${escapeRegExp(before)})${value}(?=${escapeRegExp(after)})`));
+    if (parts.length !== 2) {
+      throw new Error(`expected one sample in ${page} after ${JSON.stringify(before.trim())}, found ${parts.length - 1}`);
+    }
+    return parts.join(replacement);
+  }, text);
+}
 
 // gpg's date format, in UTC: "Mon Sep  8 04:49:30 2025 UTC".
 function formatSignedAt(seconds) {
@@ -86,17 +100,29 @@ function rewriteVerifySample(text, release, { digest, signedAt } = {}) {
     throw new Error(`unexpected signature time ${JSON.stringify(signedAt)} for ${release}`);
   }
   const checksums = `oras_${release}_checksums.txt`;
-  const samples = [
+  return replaceSamples(text, VERIFYING, [
     [`$ gpg --verify ${checksums}.asc ${checksums}\ngpg: Signature made `, '.+', '\n', formatSignedAt(signedAt)],
     ['\nLoaded digest ', 'sha256:[0-9a-f]{64}', ` for file://oras_${release}_linux_amd64.tar.gz\n`, digest],
-  ];
-  return samples.reduce((updated, [before, value, after, replacement]) => {
-    const parts = updated.split(new RegExp(`(?<=${escapeRegExp(before)})${value}(?=${escapeRegExp(after)})`));
-    if (parts.length !== 2) {
-      throw new Error(`expected one sample in ${VERIFYING} after ${JSON.stringify(before.trim())}, found ${parts.length - 1}`);
-    }
-    return parts.join(replacement);
-  }, text);
+  ]);
+}
+
+// rewriteInstallSample puts the Go version `go install` needs, and the Go
+// version and commit the release was built from, in installation.mdx.
+function rewriteInstallSample(text, release, { goMinimum, goVersion, gitCommit } = {}) {
+  if (!/^\d+\.\d+(\.\d+)?$/.test(goMinimum || '')) {
+    throw new Error(`unexpected go directive ${JSON.stringify(goMinimum)} for ${release}`);
+  }
+  if (!/^go\d+\.\d+(\.\d+)?$/.test(goVersion || '')) {
+    throw new Error(`unexpected Go version ${JSON.stringify(goVersion)} for ${release}`);
+  }
+  if (!/^[0-9a-f]{40}$/.test(gitCommit || '')) {
+    throw new Error(`unexpected commit ${JSON.stringify(gitCommit)} for ${release}`);
+  }
+  return replaceSamples(text, INSTALLATION, [
+    ['If you have [Go](https://go.dev/) ', '[\\d.]+', ' or later installed', goMinimum],
+    ['\nGo version:     ', 'go[\\d.]+', '\n', goVersion],
+    ['\nGit commit:     ', '[0-9a-f]{40}', '\n', gitCommit],
+  ]);
 }
 
 // Lines that may keep the previous patch because they describe when something
@@ -197,8 +223,10 @@ function rewritePins(docs, previous, release, { homepage, homepageFrom = previou
     }
     changed.set(file, updated);
   }
-  const verifying = path.join(docs, VERIFYING);
-  changed.set(verifying, rewriteVerifySample(changed.get(verifying) || '', release, samples));
+  for (const [page, rewrite] of [[INSTALLATION, rewriteInstallSample], [VERIFYING, rewriteVerifySample]]) {
+    const file = path.join(docs, page);
+    changed.set(file, rewrite(changed.get(file) || '', release, samples));
+  }
 
   const leftovers = [];
   let label = previous;

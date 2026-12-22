@@ -27,25 +27,29 @@ const temporaryDirectories = [];
 
 // The pinned places of a version's docs, as in version-1.4, and the history
 // lines that must keep the version they name.
-function installation(v) {
+function installation(v, goMinimum = '1.26.7', goVersion = 'go1.26.11', gitCommit = 'c'.repeat(40)) {
   return [
     `This guide demonstrates the installation steps of ORAS CLI \`v${v}\` on different platforms.`,
     `VERSION="${v}"`,
     `winget install oras --version ${v}`,
     `set "VERSION=${v}"`,
+    `If you have [Go](https://go.dev/) ${goMinimum} or later installed, you can install ORAS CLI using \`go install\`:`,
     `go install oras.land/oras/cmd/oras@v${v}`,
     `docker run -it --rm -v $(pwd):/workspace ghcr.io/oras-project/oras:v${v} help`,
     `alias doras='docker run -it --rm -v $(pwd):/workspace ghcr.io/oras-project/oras:v${v}'`,
     `      version: ${v}`,
     `Version:        ${v}`,
+    `Go version:     ${goVersion}`,
+    `Git commit:     ${gitCommit}`,
     '',
   ].join('\n');
 }
 
 // What tools/release-samples.sh prints for the new release, and how the page
 // shows it. The day of the month is padded with a space, as gpg does.
-const samples = { digest: `sha256:${'b'.repeat(64)}`, signedAt: 1796269496, keyID: 'F44418110791EF37' };
+const samples = { digest: `sha256:${'b'.repeat(64)}`, signedAt: 1796269496, keyID: 'F44418110791EF37', goMinimum: '1.27.4', goVersion: 'go1.28', gitCommit: 'd'.repeat(40) };
 const updated = ['Thu Dec  3 03:44:56 2026 UTC', samples.digest];
+const updatedGo = [samples.goMinimum, samples.goVersion, samples.gitCommit];
 
 function verifying(v, signed = 'Tue Nov 17 14:47:11 2026 UTC', digest = `sha256:${'a'.repeat(64)}`) {
   return [
@@ -135,7 +139,7 @@ describe('bumpPatch', () => {
 
     expect(bumpPatch(root, '1.4.1', samples)).toBe('1.4.0');
     expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.1\n');
-    expect(docs(root, '1.4', 'installation.mdx')).toBe(installation('1.4.1'));
+    expect(docs(root, '1.4', 'installation.mdx')).toBe(installation('1.4.1', ...updatedGo));
     expect(docs(root, '1.4', 'how_to_guides/verifying_binaries.mdx')).toBe(verifying('1.4.1', ...updated));
     expect(docs(root, '1.4', 'how_to_guides/go_script.mdx')).toBe('go mod edit --require oras.land/oras@v1.4.1\n');
     expect(docs(root, '1.4', 'how_to_guides/registry_connections.mdx')).toBe('   "User-Agent": "oras/1.4.1"\n');
@@ -169,7 +173,7 @@ describe('bumpPatch', () => {
     writeFileSync(path.join(root, 'src', 'components', 'ORAS_CLI', 'index.jsx'), jsx('1.3.6'));
 
     expect(bumpPatch(root, '1.3.7', samples)).toBe('1.3.6');
-    expect(docs(root, '1.3', 'installation.mdx')).toBe(installation('1.3.7'));
+    expect(docs(root, '1.3', 'installation.mdx')).toBe(installation('1.3.7', ...updatedGo));
     expect(read(root, 'src', 'components', 'ORAS_CLI', 'index.jsx')).toBe(jsx('1.3.6'));
   });
 
@@ -233,10 +237,29 @@ describe('bumpPatch', () => {
   });
 
   it.each([
-    ['no values', undefined, 'unexpected digest undefined for 1.4.1'],
+    ['go install line', /^If you have \[Go\].*\n/m],
+    ['Go version', /^Go version: .*\n/m],
+    ['Git commit', /^Git commit: .*\n/m],
+  ])('fails without changing anything when the %s is missing or repeated', (_, line) => {
+    const root = makeSite();
+    const page = path.join(root, 'versioned_docs', 'version-1.4', 'installation.mdx');
+    for (const broken of [installation('1.4.0').replace(line, ''), installation('1.4.0').replace(line, '$&$&')]) {
+      writeFileSync(page, broken);
+
+      expect(() => bumpPatch(root, '1.4.1', samples)).toThrow('expected one sample in installation.mdx');
+      expect(readFileSync(page, 'utf8')).toBe(broken);
+      expect(read(root, 'versions-map')).toBe('1.3 1.3.6\n1.4 1.4.0\n');
+    }
+  });
+
+  it.each([
+    ['no values', undefined, 'unexpected go directive undefined for 1.4.1'],
+    ['a go directive that is not a version', { ...samples, goMinimum: '1.28rc1' }, 'unexpected go directive "1.28rc1"'],
+    ['no Go version', { ...samples, goVersion: '' }, 'unexpected Go version "" for 1.4.1'],
+    ['a short commit', { ...samples, gitCommit: 'ddddddd' }, 'unexpected commit "ddddddd"'],
     ['an empty digest', { ...samples, digest: '' }, 'unexpected digest "" for 1.4.1'],
     ['a digest with more text', { ...samples, digest: `${samples.digest} x` }, 'unexpected digest'],
-    ['no signature time', { digest: samples.digest }, 'unexpected signature time undefined for 1.4.1'],
+    ['no signature time', { ...samples, signedAt: undefined }, 'unexpected signature time undefined for 1.4.1'],
     ['a signature time that is not a number', { ...samples, signedAt: '1796269496' }, 'unexpected signature time "1796269496"'],
   ])('fails without changing anything with %s', (_, values, message) => {
     const root = makeSite();
