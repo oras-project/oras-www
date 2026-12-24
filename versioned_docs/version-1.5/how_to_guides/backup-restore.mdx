@@ -273,41 +273,25 @@ You can repeat the flag:
 
 ### Keep the source registry in the target path
 
-`oras backup` reads from one registry at a time, but you can add another registry to the same backup directory with a second command.
-Here both registries have a `library/busybox` repository:
+`oras restore` drops the source registry from the target path.
+`--preserve-source-registry` adds the source registry to the target path, lowercased and with `:` replaced by `_`:
 
 ```bash
-oras copy localhost:5000/library/busybox:1.36.1 localhost:5001/library/busybox:1.36.1
-oras backup --output two-registries localhost:5000/library/busybox:1.36.1
-oras backup --output two-registries localhost:5001/library/busybox:1.36.1
-```
-
-This works only when the output is a directory. A tar archive is replaced each time.
-
-Because `oras restore` drops the source registry, both repositories would now go to the same place.
-The command fails before it pushes anything:
-
-```bash
-oras restore --input two-registries localhost:5001/mirror
+oras restore --input bases.tar --dry-run --preserve-source-registry localhost:5001/mirror
 ```
 
 ```console
-Error: source repositories collide in the target: "localhost:5000/library/busybox" and "localhost:5001/library/busybox" both restore to "localhost:5001/mirror/library/busybox"
-Use --preserve-source-registry to keep the source registry in the target repository path
-```
-
-`--preserve-source-registry` adds the source registry to the target path, with `:` replaced by `_`:
-
-```bash
-oras restore --input two-registries --dry-run --preserve-source-registry localhost:5001/mirror
-```
-
-```console
-Found 2 tag(s) in the backup: 1.36.1, 1.36.1
+Loaded backup archive: bases.tar (59.9 MB)
+Found 3 tag(s) in the backup: 3.18.0, 3.19.0, 1.36.1
+Dry run: would push tag localhost:5000/library/alpine:3.18.0 to localhost:5001/mirror/localhost_5000/library/alpine:3.18.0 with 0 referrer(s)
+Dry run: would push tag localhost:5000/library/alpine:3.19.0 to localhost:5001/mirror/localhost_5000/library/alpine:3.19.0 with 0 referrer(s)
 Dry run: would push tag localhost:5000/library/busybox:1.36.1 to localhost:5001/mirror/localhost_5000/library/busybox:1.36.1 with 0 referrer(s)
-Dry run: would push tag localhost:5001/library/busybox:1.36.1 to localhost:5001/mirror/localhost_5001/library/busybox:1.36.1 with 0 referrer(s)
-Dry run complete: 2 tag(s) would be restored to "localhost:5001/mirror" (no data pushed)
+Dry run complete: 3 tag(s) would be restored to "localhost:5001/mirror" (no data pushed)
 ```
+
+Back up each registry into a separate output.
+If two registries have a repository with the same path, such as `library/busybox`, restoring both backups to the same target puts them in the same repository, where a tag from the second restore replaces the same tag from the first.
+Use `--preserve-source-registry` to keep them apart.
 
 ### Back up only some platforms
 
@@ -319,11 +303,14 @@ oras backup --output bases-linux.tar --platform linux/amd64,linux/arm64 localhos
 ```
 
 With one platform, the stored tag points to the manifest of that platform.
-With several platforms, it points to a new index that lists only the matching manifests.
+With several platforms, it points to a new index that lists only the matching manifests, or to the manifest itself when only one matches and it has no attestations.
 If every platform in the index matches, the original index is kept.
+Artifacts without a platform, such as Helm charts and SBOMs, are copied unchanged.
 
 :::caution
 When the original index is replaced, the tag points to a different digest, and the referrers of the original index, such as a signature on it, are not backed up.
+With one platform, attestation manifests inside the index are left out too.
+With several platforms, the attestations of the matching images are kept.
 Referrers of the manifest for each platform are kept when you use `--include-referrers`.
 If you need the signature on the index, back up all platforms.
 :::
@@ -332,7 +319,7 @@ If you need the signature on the index, back up all platforms.
 
 ```bash
 docker rm -f source target
-rm -rf bases.tar bases-linux.tar two-registries
+rm -f bases.tar bases-linux.tar
 ```
 
 ## Best Practices
