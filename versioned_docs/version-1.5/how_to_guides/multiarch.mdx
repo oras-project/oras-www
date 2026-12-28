@@ -14,33 +14,34 @@ The `--artifact-platform` flag of the `oras push` is experimental. It is subject
 
 ## Pushing the artifacts
 The first step is to push the artifact with platform information to your container registry.
+Set `--artifact-type` to a type that describes your artifact. This example uses `application/vnd.example.cli`.
 
 First we push a Linux ARM64 executable:
 ```console
-$ oras push localhost:15000/oras:linux_arm64 --artifact-platform linux/arm64 --artifact-type 'application/vnd.oci.image.config.v1+json'  bin/linux/arm64/oras:application/octet-stream
-✓ Uploaded  bin/linux/arm64/oras                                                                                                     10.5/10.5 MB 100.00%   36ms
-  └─ sha256:32374a656f830f5d7504ad06c3c7be025fb38257d6793d8e70fed6f2b753c7ab
-✓ Exists    application/vnd.oci.image.config.v1+json                                                                                     37/37  B 100.00%     0s
+$ oras push localhost:15000/oras:linux_arm64 --artifact-platform linux/arm64 --artifact-type application/vnd.example.cli bin/linux/arm64/oras:application/octet-stream
+✓ Uploaded  bin/linux/arm64/oras                                                                                           14.4/14.4 MB 100.00%   32ms
+  └─ sha256:9786eddc95cc049b74cf908fe8dba03ba1b7218fe036b8c78eb9a601f280e56c
+✓ Uploaded  application/vnd.oci.image.config.v1+json                                                                           37/37  B 100.00%    9ms
   └─ sha256:d6f56bc20064075ce319ac2e6fcef5de9ea21773b0a8a4398c4405222971f9c0
-✓ Uploaded  application/vnd.oci.image.manifest.v1+json                                                                                 581/581  B 100.00%     0s
-  └─ sha256:302df4334cffe5132b6b81c06742be8ab3345bff3ce922662bc8674e79113bfd
+✓ Uploaded  application/vnd.oci.image.manifest.v1+json                                                                       577/577  B 100.00%    6ms
+  └─ sha256:a12500e6cc022b136b108d089fa1f37adfd935e11b3db085d02ed1f312c12a53
 Pushed [registry] localhost:15000/oras:linux_arm64
-ArtifactType: application/vnd.oci.image.config.v1+json
-Digest: sha256:302df4334cffe5132b6b81c06742be8ab3345bff3ce922662bc8674e79113bfd
+ArtifactType: application/vnd.example.cli
+Digest: sha256:a12500e6cc022b136b108d089fa1f37adfd935e11b3db085d02ed1f312c12a53
 ```
 
 Next, we push a Linux AMD64 executable:
 ```console
-$ oras push localhost:15000/oras:linux_amd64  --artifact-platform linux/amd64 --artifact-type 'application/vnd.oci.image.config.v1+json'  bin/linux/amd64/oras:application/octet-stream
-✓ Uploaded  bin/linux/amd64/oras                                                                                                         11/11 MB 100.00%     0s
-  └─ sha256:4640fefdb4e22eb1308e40d5fac9fd9d16e17dfbc20202bb3ed42033d01d823e
-✓ Exists    application/vnd.oci.image.config.v1+json                                                                                     37/37  B 100.00%     0s
+$ oras push localhost:15000/oras:linux_amd64 --artifact-platform linux/amd64 --artifact-type application/vnd.example.cli bin/linux/amd64/oras:application/octet-stream
+✓ Uploaded  bin/linux/amd64/oras                                                                                           15.9/15.9 MB 100.00%   28ms
+  └─ sha256:09e3650b047dc720a34d65151591d61f3993da0443fabf3b87871008a095f864
+✓ Uploaded  application/vnd.oci.image.config.v1+json                                                                           37/37  B 100.00%    8ms
   └─ sha256:9d99a75171aea000c711b34c0e5e3f28d3d537dd99d110eafbfbc2bd8e52c2bf
-✓ Uploaded  application/vnd.oci.image.manifest.v1+json                                                                                 581/581  B 100.00%     0s
-  └─ sha256:e5b0ffe309a91893d4423f09e82410364607fd749ea2f93dd1c286d718d9c1e4
+✓ Uploaded  application/vnd.oci.image.manifest.v1+json                                                                       577/577  B 100.00%    5ms
+  └─ sha256:9227aba484e3b9112f6214dc37d5c0cb8a49086e37b5aa79391f8747c2237b81
 Pushed [registry] localhost:15000/oras:linux_amd64
-ArtifactType: application/vnd.oci.image.config.v1+json
-Digest: sha256:e5b0ffe309a91893d4423f09e82410364607fd749ea2f93dd1c286d718d9c1e4
+ArtifactType: application/vnd.example.cli
+Digest: sha256:9227aba484e3b9112f6214dc37d5c0cb8a49086e37b5aa79391f8747c2237b81
 ```
 This example pushes the executable for two architectures, but you could also push artifacts with a different operating system or other platform attribute.
 
@@ -48,28 +49,28 @@ This example pushes the executable for two architectures, but you could also pus
 
 After you have pushed all your platform specific artifacts, create a manifest referencing them using the OCI image index format:
 ```console
-$ LINUX_ARM64_SHA=sha256:302df4334cffe5132b6b81c06742be8ab3345bff3ce922662bc8674e79113bfd
-$ LINUX_AMD64_SHA=sha256:e5b0ffe309a91893d4423f09e82410364607fd749ea2f93dd1c286d718d9c1e4
+$ LINUX_ARM64_SHA=sha256:a12500e6cc022b136b108d089fa1f37adfd935e11b3db085d02ed1f312c12a53
+$ LINUX_AMD64_SHA=sha256:9227aba484e3b9112f6214dc37d5c0cb8a49086e37b5aa79391f8747c2237b81
 $ oras manifest index create localhost:15000/oras:v1 ${LINUX_ARM64_SHA} ${LINUX_AMD64_SHA}
-Fetching  sha256:302df4334cffe5132b6b81c06742be8ab3345bff3ce922662bc8674e79113bfd
-Fetched   sha256:302df4334cffe5132b6b81c06742be8ab3345bff3ce922662bc8674e79113bfd
-Fetching  sha256:e5b0ffe309a91893d4423f09e82410364607fd749ea2f93dd1c286d718d9c1e4
-Fetched   sha256:e5b0ffe309a91893d4423f09e82410364607fd749ea2f93dd1c286d718d9c1e4
-Packed    0fd4ac889c6f application/vnd.oci.image.index.v1+json
+Fetching  sha256:a12500e6cc022b136b108d089fa1f37adfd935e11b3db085d02ed1f312c12a53
+Fetched   sha256:a12500e6cc022b136b108d089fa1f37adfd935e11b3db085d02ed1f312c12a53
+Fetching  sha256:9227aba484e3b9112f6214dc37d5c0cb8a49086e37b5aa79391f8747c2237b81
+Fetched   sha256:9227aba484e3b9112f6214dc37d5c0cb8a49086e37b5aa79391f8747c2237b81
+Packed    ad85dc33569c application/vnd.oci.image.index.v1+json
 Pushed    [registry] localhost:15000/oras:v1
-Digest: sha256:0fd4ac889c6f1f3e4fbb1c88b0cc18b97176bf7fd0841ac9c5264d20dd54e2d8
+Digest: sha256:ad85dc33569cd54bce2be206b39596e76cf7d860c5a094da757db1bdc444e802
 ```
 
 You may also create a multi-architecture manifest with tags:
 ```console
 $ oras manifest index create localhost:15000/oras:v1 linux_arm64 linux_amd64
 Fetching  linux_arm64
-Fetched   sha256:302df4334cffe5132b6b81c06742be8ab3345bff3ce922662bc8674e79113bfd linux_arm64
+Fetched   sha256:a12500e6cc022b136b108d089fa1f37adfd935e11b3db085d02ed1f312c12a53 linux_arm64
 Fetching  linux_amd64
-Fetched   sha256:e5b0ffe309a91893d4423f09e82410364607fd749ea2f93dd1c286d718d9c1e4 linux_amd64
-Packed    0fd4ac889c6f application/vnd.oci.image.index.v1+json
+Fetched   sha256:9227aba484e3b9112f6214dc37d5c0cb8a49086e37b5aa79391f8747c2237b81 linux_amd64
+Packed    ad85dc33569c application/vnd.oci.image.index.v1+json
 Pushed    [registry] localhost:15000/oras:v1
-Digest: sha256:0fd4ac889c6f1f3e4fbb1c88b0cc18b97176bf7fd0841ac9c5264d20dd54e2d8
+Digest: sha256:ad85dc33569cd54bce2be206b39596e76cf7d860c5a094da757db1bdc444e802
 ```
 
 ## View the multi-architecture manifest
@@ -83,21 +84,23 @@ $ oras manifest fetch localhost:15000/oras:v1 --pretty
   "manifests": [
     {
       "mediaType": "application/vnd.oci.image.manifest.v1+json",
-      "digest": "sha256:302df4334cffe5132b6b81c06742be8ab3345bff3ce922662bc8674e79113bfd",
-      "size": 590,
+      "digest": "sha256:a12500e6cc022b136b108d089fa1f37adfd935e11b3db085d02ed1f312c12a53",
+      "size": 577,
       "platform": {
         "architecture": "arm64",
         "os": "linux"
-      }
+      },
+      "artifactType": "application/vnd.example.cli"
     },
     {
       "mediaType": "application/vnd.oci.image.manifest.v1+json",
-      "digest": "sha256:e5b0ffe309a91893d4423f09e82410364607fd749ea2f93dd1c286d718d9c1e4",
-      "size": 590,
+      "digest": "sha256:9227aba484e3b9112f6214dc37d5c0cb8a49086e37b5aa79391f8747c2237b81",
+      "size": 577,
       "platform": {
         "architecture": "amd64",
         "os": "linux"
-      }
+      },
+      "artifactType": "application/vnd.example.cli"
     }
   ]
 }
@@ -107,22 +110,22 @@ $ oras manifest fetch localhost:15000/oras:v1 --pretty
 Pull the artifact to that directory:
 ```console
 $ oras pull localhost:15000/oras:v1 --platform linux/amd64 -o ./download
-✓ Skipped     application/vnd.oci.image.config.v1+json                                                                                  37/37  B 100.00%     0s
+✓ Skipped     application/vnd.oci.image.config.v1+json                                                                         37/37  B 100.00%     0s
   └─ sha256:9d99a75171aea000c711b34c0e5e3f28d3d537dd99d110eafbfbc2bd8e52c2bf
-✓ Pulled      bin/linux/amd64/oras                                                                                                      11/11 MB 100.00%   19ms
-  └─ sha256:4640fefdb4e22eb1308e40d5fac9fd9d16e17dfbc20202bb3ed42033d01d823e
-✓ Pulled      application/vnd.oci.image.manifest.v1+json                                                                              581/581  B 100.00%   81µs
-  └─ sha256:e5b0ffe309a91893d4423f09e82410364607fd749ea2f93dd1c286d718d9c1e4
-Skipped pulling layers without file name in "org.opencontainers.image.title"
-Use 'oras copy localhost:15000/oras:v1 --to-oci-layout <layout-dir>' to pull all layers.
+✓ Pulled      bin/linux/amd64/oras                                                                                         15.9/15.9 MB 100.00%    8ms
+  └─ sha256:09e3650b047dc720a34d65151591d61f3993da0443fabf3b87871008a095f864
+✓ Pulled      application/vnd.oci.image.manifest.v1+json                                                                     577/577  B 100.00%   27µs
+  └─ sha256:9227aba484e3b9112f6214dc37d5c0cb8a49086e37b5aa79391f8747c2237b81
+Pulled [registry] localhost:15000/oras:v1
+Digest: sha256:9227aba484e3b9112f6214dc37d5c0cb8a49086e37b5aa79391f8747c2237b81
 ```
 
 Validate your download
 ```console
 $ file download/bin/linux/amd64/oras
-download/bin/linux/amd64/oras: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=g5htPJf4jOBYObk8HPGK/C_STgrrtpidMtnOXIshh/AwKGiCqqgvmy7kvjXixL/hvqsAg3dicj7a6T6waJe, not stripped
+download/bin/linux/amd64/oras: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, stripped
 $ sha256sum ./download/bin/linux/amd64/oras
-4640fefdb4e22eb1308e40d5fac9fd9d16e17dfbc20202bb3ed42033d01d823e  ./download/bin/linux/amd64/oras
+09e3650b047dc720a34d65151591d61f3993da0443fabf3b87871008a095f864  ./download/bin/linux/amd64/oras
 ```
 
 ## Update your multi-architecture manifest
@@ -130,43 +133,43 @@ $ sha256sum ./download/bin/linux/amd64/oras
 You can also update your manifest if you want to add a new artifact.
 For example, say you created an executable for Darwin, push the executable:
 ```console
-$ oras push localhost:15000/oras:darwin_amd64 --artifact-platform darwin/amd64 --artifact-type 'application/vnd.oci.image.config.v1+json'  bin/darwin/amd64/oras:application/octet-stream
-✓ Exists    bin/darwin/amd64/oras                                                                                                    11.1/11.1 MB 100.00%     0s
-  └─ sha256:a839f5d9cd3502b87b8d8edca31cd9f6f66c4835364e73b87a1645353631590f
-✓ Exists    application/vnd.oci.image.config.v1+json                                                                                     38/38  B 100.00%     0s
+$ oras push localhost:15000/oras:darwin_amd64 --artifact-platform darwin/amd64 --artifact-type application/vnd.example.cli bin/darwin/amd64/oras:application/octet-stream
+✓ Uploaded  bin/darwin/amd64/oras                                                                                          16.3/16.3 MB 100.00%   31ms
+  └─ sha256:7d45bb3db93ca2e5774404b247de5e7d3595e79df27957e3bdb8ac39cc4908b5
+✓ Uploaded  application/vnd.oci.image.config.v1+json                                                                           38/38  B 100.00%   11ms
   └─ sha256:e9302bbb2fb8f6c2df866d3c4e41917849442f89a575f36f43366a7279804f70
-✓ Uploaded  application/vnd.oci.image.manifest.v1+json                                                                                 589/589  B 100.00%     0s
-  └─ sha256:f5758b75ebc4d82280078afb9ebeb859f91a481667c018c9edf91a432518cb20
+✓ Uploaded  application/vnd.oci.image.manifest.v1+json                                                                       578/578  B 100.00%    5ms
+  └─ sha256:0a5663066b9678084d48b1031fc0a404129a0d6021b321bcb42d34349361fefb
 Pushed [registry] localhost:15000/oras:darwin_amd64
-ArtifactType: application/vnd.oci.image.config.v1+json
-Digest: sha256:f5758b75ebc4d82280078afb9ebeb859f91a481667c018c9edf91a432518cb20
+ArtifactType: application/vnd.example.cli
+Digest: sha256:0a5663066b9678084d48b1031fc0a404129a0d6021b321bcb42d34349361fefb
 ```
 
 Add it to your manifest:
 ```console
-$ DARWIN_AMD64_SHA=sha256:f5758b75ebc4d82280078afb9ebeb859f91a481667c018c9edf91a432518cb20
+$ DARWIN_AMD64_SHA=sha256:0a5663066b9678084d48b1031fc0a404129a0d6021b321bcb42d34349361fefb
 $ oras manifest index update localhost:15000/oras:v1 --add ${DARWIN_AMD64_SHA}
 Fetching  v1
-Fetched   sha256:0fd4ac889c6f1f3e4fbb1c88b0cc18b97176bf7fd0841ac9c5264d20dd54e2d8 v1
-Fetching  sha256:f5758b75ebc4d82280078afb9ebeb859f91a481667c018c9edf91a432518cb20
-Fetched   sha256:f5758b75ebc4d82280078afb9ebeb859f91a481667c018c9edf91a432518cb20
-Added     sha256:f5758b75ebc4d82280078afb9ebeb859f91a481667c018c9edf91a432518cb20
-Updated   sha256:a694281dcf1248049c3d43e55d88ad1276c90b2b92f9b7d964fcc18e1fab7eb7
+Fetched   sha256:ad85dc33569cd54bce2be206b39596e76cf7d860c5a094da757db1bdc444e802 v1
+Fetching  sha256:0a5663066b9678084d48b1031fc0a404129a0d6021b321bcb42d34349361fefb
+Fetched   sha256:0a5663066b9678084d48b1031fc0a404129a0d6021b321bcb42d34349361fefb
+Added     sha256:0a5663066b9678084d48b1031fc0a404129a0d6021b321bcb42d34349361fefb
+Updated   sha256:2afc0d23492883383a0d426c77938cd07f9b1b86588eef4f0704d51f343e3bdc
 Pushed    [registry] localhost:15000/oras:v1
-Digest: sha256:a694281dcf1248049c3d43e55d88ad1276c90b2b92f9b7d964fcc18e1fab7eb7
+Digest: sha256:2afc0d23492883383a0d426c77938cd07f9b1b86588eef4f0704d51f343e3bdc
 ```
 
 Download your new referenced executable:
 ```console
 $ oras pull localhost:15000/oras:v1 --platform darwin/amd64 -o ./download
-✓ Skipped     application/vnd.oci.image.config.v1+json                                                                                  38/38  B 100.00%     0s
+✓ Skipped     application/vnd.oci.image.config.v1+json                                                                         38/38  B 100.00%     0s
   └─ sha256:e9302bbb2fb8f6c2df866d3c4e41917849442f89a575f36f43366a7279804f70
-✓ Pulled      bin/darwin/amd64/oras                                                                                                 11.1/11.1 MB 100.00%   30ms
-  └─ sha256:a839f5d9cd3502b87b8d8edca31cd9f6f66c4835364e73b87a1645353631590f
-✓ Pulled      application/vnd.oci.image.manifest.v1+json                                                                              589/589  B 100.00%  132µs
-  └─ sha256:f5758b75ebc4d82280078afb9ebeb859f91a481667c018c9edf91a432518cb20
-Skipped pulling layers without file name in "org.opencontainers.image.title"
-Use 'oras copy localhost:15000/oras:v1 --to-oci-layout <layout-dir>' to pull all layers.
+✓ Pulled      bin/darwin/amd64/oras                                                                                        16.3/16.3 MB 100.00%    9ms
+  └─ sha256:7d45bb3db93ca2e5774404b247de5e7d3595e79df27957e3bdb8ac39cc4908b5
+✓ Pulled      application/vnd.oci.image.manifest.v1+json                                                                     578/578  B 100.00%   29µs
+  └─ sha256:0a5663066b9678084d48b1031fc0a404129a0d6021b321bcb42d34349361fefb
+Pulled [registry] localhost:15000/oras:v1
+Digest: sha256:0a5663066b9678084d48b1031fc0a404129a0d6021b321bcb42d34349361fefb
 ```
 
 Validate the executable:
